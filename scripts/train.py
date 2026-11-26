@@ -1,20 +1,25 @@
-"""Train one AE on certified Good LS and calibrate its fixed threshold."""
+"""Train one AE on RR Muon/DCS Good LS and calibrate its fixed threshold."""
 
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 import copy
 import hashlib
+import json
+import os
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
+import pandas as pd
 from sklearn.preprocessing import StandardScaler
 import torch
 
 from scripts.data.dials import load_dataset
 from scripts.data.grouping import group_lumisections, grouping_scope
-from scripts.models.config import DEFAULT_LS_MODE, DIALS, EXPERIMENTS, GMM_DEVIANCE, LS_MODES, OUT, SEED
+from scripts.models.config import (CAMPAIGNS, DEFAULT_CAMPAIGN, DEFAULT_LS_MODE, DIALS, EXPERIMENTS, GMM_DEVIANCE,
+                                   LS_MODES, OUT, PU_COVERAGE_SPLIT_POLICY, SEED, output_scope)
 from scripts.models.core import NORMALIZATION_QUANTILE, THRESHOLD_QUANTILE, calibrate, load_checkpoint, model_spec, restore_model
-from scripts.models.preprocessing import model_features, training_context
+from scripts.models.preprocessing import model_features, standardized_inputs, training_context
 
 
 def feature_loss(predicted, observed, mask, feature_me, n_mes):
@@ -51,6 +56,10 @@ def fit_network(inputs, masks, owners, train, monitor, spec, *, scaler=None,
 
     # Keep zero-copy CPU count tensors; only Train/monitoring batches enter loss.
     if free:
+        from scripts.models.free_gaussian import parameter_slices
+
+        blocks = parameter_slices(basis)
+        starts = [block.start for block in blocks]
         if histograms is None or len(histograms) != n_mes:
             raise ValueError('Count deviance needs the native input histograms')
         native_counts = [torch.from_numpy(np.asarray(counts)) for counts in histograms]
@@ -62,14 +71,13 @@ def fit_network(inputs, masks, owners, train, monitor, spec, *, scaler=None,
     def free_objective(rows, monitoring):
         from scripts.models.free_gaussian import probabilities_torch
 
-        width = settings['components'] * 3
         values = inputs[rows].to(device)
-        observed = masks[rows].reshape(-1, n_mes, width).any(-1).to(device)
+        observed = masks[rows][:, starts].to(device)
 
         def residual(predicted, me, selected):
             from scripts.models.histogram_statistics import deviance
 
-            columns = slice(me*width, (me+1)*width)
+            columns = blocks[me]
             raw = predicted[:, columns]*scale[columns] + mean[columns]
             actual = native_counts[me][rows[selected.cpu().numpy()]].to(device=device, dtype=torch.float32)
             decoded = probabilities_torch(raw, basis[me])
@@ -77,6 +85,8 @@ def fit_network(inputs, masks, owners, train, monitor, spec, *, scaler=None,
                 from scripts.models.histogram_statistics import weighted_deviance
 
                 return weighted_deviance(actual, decoded, loss_scales[me], me_loss_scales[me])
+            if settings.get('loss_normalization') == 'me':
+                return deviance(actual, decoded)/me_loss_scales[me]
             if settings.get('loss_normalization') == 'bin':
                 from scripts.models.loss_normalization import histogram_error
 
@@ -111,6 +121,8 @@ def fit_network(inputs, masks, owners, train, monitor, spec, *, scaler=None,
                    loss='Hidden-ME Input–Predict count deviance' if basis is not None else 'ME-balanced feature MSE')
     if settings.get('loss_normalization') == 'me_bin':
         history['loss'] = 'Hidden-ME Input–Predict deviance; Good Train ME/bin-normalized'
+    elif settings.get('loss_normalization') == 'me':
+        history['loss'] = 'Hidden-ME Input–Predict deviance; Good Train ME-normalized'
     elif loss_scales is not None:
         history['loss'] = 'Hidden-ME Input–Predict histogram MSE; Train bin-normalized'
     best, state, stale = float('inf'), None, 0
@@ -156,25 +168,38 @@ def fit(dataset, context, spec, *, basis=None, normalization=None):
     settings = dict(spec.SETTINGS)
     saved = dict(settings=settings, signature=context['signature'], experiment=spec.NAME,
                  me_names=dataset['me_names'], axes=dataset['axes'], run_split=dataset['run_split'],
-                 excluded_zero_eta_ls=dataset['excluded_zero_eta_ls'])
+                 excluded_zero_eta_ls=dataset['excluded_zero_eta_ls'],
+                 excluded_seen_run_ls=dataset.get('excluded_seen_run_ls', 0))
     saved.update(ls_grouping=dataset.get('ls_grouping'),
                  grouping_summary=dataset.get('grouping_summary'))
+    if dataset.get('campaign'):
+        saved.update(campaign=dataset['campaign'], complexity_selection=dataset['complexity_selection'])
     if spec.KIND == 'gmm':
         from scripts.models.shared_gaussian import basis_fingerprint, fit_basis
 
-        if settings.get('loss_normalization') == 'me_bin':
+        if settings.get('loss_normalization') in ('me_bin', 'me'):
             from scripts.models.preprocessing import _prefit_controls
 
-            source = OUT/'model'/grouping_scope(dataset.get('ls_grouping'))/GMM_DEVIANCE/'model.pt'
+            scope = output_scope(grouping_scope(dataset.get('ls_grouping')), campaign=dataset['campaign'])
+            source = OUT/'model'/scope/GMM_DEVIANCE/'model.pt'
             if not source.is_file():
-                raise FileNotFoundError(f'Train 03 for this LS mode before fitting 04 normalization: {source}')
+                raise FileNotFoundError(f'Train 03 for this LS mode before fitting normalized deviance: {source}')
             source_spec, baseline, source = load_checkpoint(source)
-            if (baseline['signature'] != context['signature'] or baseline['run_split'] != dataset['run_split']
+            if (source_spec.NAME != GMM_DEVIANCE or baseline['signature'] != context['signature'] or baseline['run_split'] != dataset['run_split']
                     or baseline['me_names'] != dataset['me_names']
                     or _prefit_controls(baseline['settings'], True) != _prefit_controls(settings, True)
                     or any(baseline['settings'][key] != settings[key] for key in ('components', 'scale_floor_bins'))):
-                raise ValueError('Train the matching 03 deviance model before estimating 04 normalization')
+                raise ValueError('Train the matching 03 deviance model before estimating normalization')
             basis = baseline['basis']
+        if basis is None and dataset.get('campaign'):
+            source = (OUT/'model'/output_scope(grouping_scope(dataset.get('ls_grouping')), campaign=dataset['campaign'])/GMM_DEVIANCE/'model.pt')
+            if source.is_file():
+                _, baseline, _ = load_checkpoint(source)
+                if (baseline['signature'] != context['signature'] or baseline['run_split'] != dataset['run_split']
+                        or baseline['me_names'] != dataset['me_names']
+                        or baseline['settings']['components'] != settings['components']):
+                    raise ValueError('Campaign Gaussian reference does not match the selected data/components')
+                basis = baseline['basis']
         saved['basis'] = basis if basis is not None else fit_basis(
             dataset['histograms'], dataset['axes'], context['train'],
             components=settings['components'], iterations=settings['basis_iterations'],
@@ -194,9 +219,7 @@ def fit(dataset, context, spec, *, basis=None, normalization=None):
     if (mask[train].sum(0) == 0).any():
         raise ValueError('A feature has no observed Good training values')
     scaler = StandardScaler().fit(np.where(mask[train], features[train], np.nan))
-    scaled = scaler.transform(features)
-    inputs = torch.from_numpy(np.where(mask, scaled, 0).astype(np.float32))
-    del scaled
+    inputs = torch.from_numpy(standardized_inputs(features, mask, scaler))
     saved.update(scaler=scaler, features=list(names), feature_me=owners,
                  input_dim=inputs.shape[1], training_ls=len(train), monitoring_ls=len(monitor),
                  prefit_cache=dataset.get('prefit_cache', {}))
@@ -211,11 +234,13 @@ def fit(dataset, context, spec, *, basis=None, normalization=None):
             from scripts.models.loss_normalization import fit_me_loss_reference
 
             references, loss_scales, records = [], [], []
-            width = settings['components']*3
-            valid = mask[:, ::width]
+            from scripts.models.free_gaussian import parameter_slices
+
+            blocks = parameter_slices(saved['basis'])
+            valid = mask[:, [block.start for block in blocks]]
             for me, item in enumerate(saved['basis']):
                 observed = train[valid[train, me]]
-                columns = slice(me*width, (me+1)*width)
+                columns = blocks[me]
 
                 def batches():
                     with ThreadPoolExecutor(max_workers=4) as executor:
@@ -245,21 +270,23 @@ def fit(dataset, context, spec, *, basis=None, normalization=None):
             if value.shape != (len(axis['edges'])-1,) or not np.isfinite(value).all() or (value <= 0).any():
                 raise ValueError('Expected positive fixed native-bin loss scales')
         saved.update(copy.deepcopy(normalization))
-    elif settings.get('loss_normalization') == 'me_bin':
-        from scripts.models.free_gaussian import decode_free
+    elif settings.get('loss_normalization') in ('me_bin', 'me'):
+        from scripts.models.free_gaussian import decode_free, parameter_slices
         from scripts.models.histogram_statistics import deviance_bins
-        from scripts.models.loss_normalization import fit_deviance_reference
+        from scripts.models.loss_normalization import fit_deviance_reference, fit_whole_me_deviance_reference
 
         np.testing.assert_array_equal(scaler.mean_, baseline['scaler'].mean_)
         np.testing.assert_array_equal(scaler.scale_, baseline['scaler'].scale_)
         source_sha = hashlib.sha256(source.read_bytes()).hexdigest()
         teacher = restore_model(source_spec, baseline)
-        width = settings['components']*3
-        observed_mes = torch.from_numpy(mask[:, ::width].copy())
-        loss_scales, me_loss_scales, records = [], [], []
+        blocks = parameter_slices(saved['basis'])
+        observed_mes = torch.from_numpy(mask[:, [block.start for block in blocks]].copy())
+        mode = settings['loss_normalization']
+        loss_scales = [] if mode == 'me_bin' else None
+        me_loss_scales, records = [], []
         for me, item in enumerate(saved['basis']):
-            observed = train[mask[train, me*width]]
-            columns = slice(me*width, (me+1)*width)
+            columns = blocks[me]
+            observed = train[mask[train, columns.start]]
 
             def batches():
                 with torch.inference_mode():
@@ -270,21 +297,26 @@ def fit(dataset, context, spec, *, basis=None, normalization=None):
                         q = decode_free(parameters[:, columns], [item], baseline['settings']['max_scale'])[0]
                         yield deviance_bins(dataset['histograms'][me][rows], q)
 
-            record = fit_deviance_reference(batches, observed=len(observed), quantile=NORMALIZATION_QUANTILE)
-            loss_scales.append(record.pop('bin_scales'))
+            estimator = fit_deviance_reference if mode == 'me_bin' else fit_whole_me_deviance_reference
+            record = estimator(batches, observed=len(observed), quantile=NORMALIZATION_QUANTILE)
+            if mode == 'me_bin':
+                loss_scales.append(record.pop('bin_scales'))
             me_loss_scales.append(record.pop('me_scale'))
             records.append(dict(me=dataset['me_names'][me], **record))
             print(f'{spec.NAME}: frozen Train deviance scales ready for {dataset["me_names"][me]}', flush=True)
         if hashlib.sha256(source.read_bytes()).hexdigest() != source_sha:
             raise ValueError('Source deviance checkpoint changed while fitting normalization')
         me_loss_scales = np.asarray(me_loss_scales, dtype=np.float64)
-        saved.update(loss_scales=loss_scales, me_loss_scales=me_loss_scales,
-            loss_normalization=dict(mode='me_bin', reference='Frozen 03 Good Train deviance contributions',
-                quantile=NORMALIZATION_QUANTILE, floor_fraction=records[0]['floor_fraction'],
+        saved.update(me_loss_scales=me_loss_scales,
+            loss_normalization=dict(mode=mode, reference=records[0]['reference'],
+                quantile=NORMALIZATION_QUANTILE,
                 numerical_floor=records[0]['numerical_floor'],
                 source_checkpoint=str(source), source_checkpoint_sha256=source_sha,
                 source_experiment=GMM_DEVIANCE, training_observations=len(train),
                 training_rows_sha256=hashlib.sha256(train.astype('<i8').tobytes()).hexdigest(), per_me=records))
+        if mode == 'me_bin':
+            saved['loss_scales'] = loss_scales
+            saved['loss_normalization']['floor_fraction'] = records[0]['floor_fraction']
     saved.update(fit_network(inputs, torch.from_numpy(mask), owners, train, monitor, spec,
                              scaler=scaler, basis=saved.get('basis'),
                              histograms=dataset['histograms'], loss_scales=loss_scales, me_loss_scales=me_loss_scales))
@@ -297,23 +329,57 @@ def main():
     parser.add_argument('--data', type=Path, default=DIALS)
     parser.add_argument('--years', type=int, nargs='+')
     parser.add_argument('--output', type=Path)
-    parser.add_argument('--ls-mode', choices=LS_MODES, default=DEFAULT_LS_MODE,
-                        help='Original LS, 1,000 Global Muon eta entries, or recorded-luminosity groups')
+    parser.add_argument('--ls-mode', choices=LS_MODES, default=DEFAULT_LS_MODE)
+    parser.add_argument('--campaign', choices=CAMPAIGNS, default=DEFAULT_CAMPAIGN)
     args = parser.parse_args()
     spec = model_spec(args.model)
     torch.set_num_threads(4)
     torch.set_num_interop_threads(1)
     torch.use_deterministic_algorithms(True)
-    dataset = load_dataset(args.data, split=True, years=args.years, quality_split=True)
-    if args.ls_mode == 'ls_group_1000glb':
-        dataset = group_lumisections(dataset)
-    elif args.ls_mode in ('ls_group_7pb', 'ls_group_1pb'):
-        dataset = group_lumisections(dataset, min_recorded_lumi=7. if args.ls_mode == 'ls_group_7pb' else 1.)
-    relative = Path(grouping_scope(dataset.get('ls_grouping'))) / spec.NAME
+    dataset = load_dataset(args.data, split=True, years=args.years, quality_split=True,
+                           campaign=args.campaign)
+    manifest_path = OUT/'dataset'/args.campaign/'complexity'/'manifest.json'
+    if not manifest_path.is_file():
+        raise FileNotFoundError(f'Run python -m scripts.select_complexity --campaign {args.campaign} first')
+    manifest = json.loads(manifest_path.read_text())
+    from scripts.models.complexity import (CANDIDATES, PU_SAMPLING_POLICY, SELECTION_RULE,
+                                          selection_source_fingerprint)
+
+    if (not manifest.get('completed') or manifest['campaign'] != args.campaign
+            or manifest['candidates'] != list(CANDIDATES)
+            or manifest['selection_rule'] != SELECTION_RULE
+            or manifest['me_names'] != dataset['me_names']
+            or manifest['complexity_fit_runs'] != dataset['run_split']['complexity_fit']
+            or manifest['complexity_evaluate_runs'] != dataset['run_split']['complexity_evaluate']
+            or manifest['selection_source_sha256'] != selection_source_fingerprint(dataset)):
+        raise ValueError('Complexity selection uses different fitting/evaluation runs or source data')
+    if (dataset.get('split_policy') == PU_COVERAGE_SPLIT_POLICY
+            and manifest.get('sampling_policy') != PU_SAMPLING_POLICY):
+        raise ValueError('PU coverage requires Gaussian-selection samples covering each populated PU bin')
+    dataset['complexity_selection'] = manifest
+    if spec.KIND == 'gmm':
+        spec = SimpleNamespace(NAME=spec.NAME, KIND=spec.KIND, build_model=spec.build_model,
+                               SETTINGS=dict(spec.SETTINGS, components=manifest['components']))
+    if args.ls_mode == 'ls_group_1pb':
+        dataset = group_lumisections(dataset, min_recorded_lumi=1.)
+    relative = output_scope(args.ls_mode, campaign=args.campaign) / spec.NAME
     folder = args.output or OUT/'model'/relative
     path = folder/'model.pt'
     context = training_context(dataset)
-    score_mode = ('norm_deviance_max' if spec.SETTINGS.get('loss_normalization') == 'me_bin' else
+    split_folder = OUT/'dataset'/relative.parent
+    split_folder.mkdir(parents=True, exist_ok=True)
+    frame = dataset['frame']
+    temporary = split_folder/f'ls_splits.{os.getpid()}.tmp'
+    frame.to_parquet(temporary, index=False)
+    temporary.replace(split_folder/'ls_splits.parquet')
+    temporary = split_folder/f'split_counts.{os.getpid()}.tmp'
+    frame.assign(original_ls=frame['n_ls'] if 'n_ls' in frame else 1).groupby(
+        ['split', 'label']).agg(runs=('run_number', 'nunique'),
+        observations=('ls_number', 'size'), original_ls=('original_ls', 'sum')).to_csv(
+            temporary)
+    temporary.replace(split_folder/'split_counts.csv')
+    score_mode = ('norm_me_deviance_max' if spec.SETTINGS.get('loss_normalization') == 'me' else
+                  'norm_deviance_max' if spec.SETTINGS.get('loss_normalization') == 'me_bin' else
                   'loss_norm_max' if spec.SETTINGS.get('loss_normalization') == 'bin' else
                   'deviance_max' if spec.KIND == 'gmm' else 'mean')
     basis, normalization = None, None
@@ -323,6 +389,8 @@ def main():
                      and saved['run_split'] == dataset['run_split'])
         if not same_data:
             raise ValueError('Saved model uses different data or settings; choose another --output')
+        if args.campaign and saved.get('complexity_selection') != dataset['complexity_selection']:
+            raise ValueError('Saved model uses a different complexity-selection manifest')
         if saved['settings'] != spec.SETTINGS:
             controls = lambda settings: {k: v for k, v in settings.items() if k not in ('loss', 'loss_normalization')}
             if spec.KIND != 'gmm' or controls(saved['settings']) != controls(spec.SETTINGS):
@@ -347,11 +415,11 @@ def main():
                          r'/Run(20\d\d)')[0].astype(int).unique().tolist()))
     from scripts.predict import predict_terms
     saved.update(score_mode=score_mode,
-                 normalization_quantile=NORMALIZATION_QUANTILE if 'loss_scales' in saved else None)
+                 normalization_quantile=NORMALIZATION_QUANTILE if saved.get('loss_normalization') else None)
     scales = np.ones(len(saved['me_names'])) if spec.KIND == 'gmm' else None
     if scales is not None:
         saved['me_scales'] = scales
-    # Calibrate on Validation; the predict command scores the full dataset once.
+    # The full Validation set also supplied the epoch checks; no separate holdout.
     calibration_rows = np.flatnonzero(dataset['frame'].split.eq('validation'))
     terms = predict_terms(spec, saved, dataset, indices=calibration_rows)
     scores, threshold = calibrate(dataset['frame'], terms, context['calibration'],

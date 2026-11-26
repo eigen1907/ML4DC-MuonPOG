@@ -10,7 +10,7 @@ import torch
 from scripts.models.config import EXPERIMENTS
 
 NORMALIZATION_QUANTILE = .975
-THRESHOLD_QUANTILE = .99
+THRESHOLD_QUANTILE = .95
 
 
 def model_spec(name):
@@ -70,8 +70,14 @@ def score_terms(terms, saved):
     mode = saved.get('score_mode')
     if mode == 'mean':
         return mean_score(terms)
-    if mode not in ('deviance_max', 'loss_norm_max', 'norm_deviance_max') or not np.all(np.asarray(saved['me_scales']) == 1):
+    if mode not in ('deviance_max', 'loss_norm_max', 'norm_deviance_max', 'norm_deviance_mean', 'norm_me_deviance_max') or not np.all(np.asarray(saved['me_scales']) == 1):
         raise ValueError('GMM scoring uses its loss errors without another ME normalization')
+    if mode == 'norm_deviance_mean':
+        terms = np.asarray(terms, dtype=float)
+        if (terms.ndim != 2 or np.asarray(saved['me_scales']).shape != (terms.shape[1],)
+                or (terms[np.isfinite(terms)] < 0).any()):
+            raise ValueError('Expected LS-by-ME nonnegative errors and one unit scale per ME')
+        return mean_score(terms)
     return normalized_max(terms, saved['me_scales'])
 
 

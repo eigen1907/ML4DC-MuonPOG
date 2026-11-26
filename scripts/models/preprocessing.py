@@ -8,10 +8,25 @@ from zipfile import BadZipFile
 
 import numpy as np
 
-from scripts.models.config import OUT, SEED, SPLIT_POLICY
+from scripts.models.config import OUT, PU_COVERAGE_SPLIT_POLICY, SEED
 
 
-MONITOR_LIMIT = 4096
+def standardized_inputs(features, mask, scaler):
+    """Keep raw Prefits intact and avoid multiple full standardized copies."""
+    result = np.empty(features.shape, dtype=np.float32)
+    for first in range(0, len(features), 4096):
+        last = first+4096
+        values = scaler.transform(features[first:last], copy=True)
+        values[~mask[first:last]] = 0
+        result[first:last] = values
+    return result
+
+
+def prefit_kind(basis, free):
+    """Keep legacy cache names and distinguish heterogeneous Gaussian blocks."""
+    counts = [len(item['weights']) for item in basis]
+    suffix = str(counts[0]) if len(set(counts)) == 1 else '-'.join(map(str, counts))
+    return ('free' if free else 'fixed')+suffix
 
 
 def _prefit_identity(dataset, basis):
@@ -32,13 +47,16 @@ def _prefit_identity(dataset, basis):
 
 
 def _prefit_controls(settings, free):
-    controls = dict(version='prefit-v1', free=bool(free),
+    controls = dict(version='prefit-v2', free=bool(free),
                     weight_iterations=int(settings['weight_iterations']), prior=0)
     if free:
+        from scripts.models.free_gaussian import MAX_COMPONENT_ELEMENTS
+
         controls.update(iterations=int(settings.get('prefit_iterations', 60)),
                         lr=float(settings.get('prefit_lr', .04)),
                         batch_size=int(settings.get('prefit_batch_size', 512)),
                         device=str(settings.get('prefit_device', 'cpu')),
+                        component_element_budget=MAX_COMPONENT_ELEMENTS,
                         max_scale=float(settings.get('max_scale', .5)),
                         tolerance=float(settings.get('prefit_tolerance', 1e-6)),
                         dtype='float32', solver='Adam')
@@ -79,7 +97,7 @@ def _cached_prefit(dataset, basis, settings, free, identity=None):
     manifest = dict(data_sha256=identity[0], basis_sha256=identity[1],
                     controls=controls, rows=len(dataset['frame']), me_names=dataset['me_names'])
     key = hashlib.sha256(json.dumps(manifest, sort_keys=True).encode()).hexdigest()
-    kind = f'{"free" if free else "fixed"}{len(basis[0]["weights"])}'
+    kind = prefit_kind(basis, free)
     path = OUT/'dataset'/'prefit'/kind/(key+'.npz')
     use_disk = dataset.get('cache_prefit', True)
     cached = dataset.get('_shape_cache')
@@ -99,7 +117,22 @@ def _cached_prefit(dataset, basis, settings, free, identity=None):
             raise ValueError(f'Invalid prefit cache: {path}; remove it and retry') from error
         print(f'Loaded {kind} prefit cache: {path}', flush=True)
     else:
-        if free:
+        parent = dataset.get('_prefit_parent')
+        if parent is not None:
+            parent_dataset, parent_basis = parent
+            if free:
+                _cached_prefit(dataset, basis, settings, False, identity)
+            whole = _cached_prefit(parent_dataset, parent_basis, settings, free)
+            indices = [parent_dataset['me_names'].index(name) for name in dataset['me_names']]
+            columns = np.concatenate([np.flatnonzero(whole['feature_me'] == me) for me in indices])
+            widths = [len(item['weights'])*(3 if free else 1) for item in basis]
+            result = dict(features=whole['features'][:, columns].copy(), valid=whole['valid'][:, indices].copy(),
+                          feature_me=np.repeat(np.arange(len(basis), dtype=np.int64), widths),
+                          feature_names=[whole['feature_names'][column] for column in columns],
+                          diagnostics=[item for item in whole.get('diagnostics', [])
+                                       if item.get('me') in dataset['me_names']])
+            print(f'Reused independent {kind} prefits for {len(basis)} selected MEs', flush=True)
+        elif free:
             from scripts.models.free_gaussian import prefit_free
 
             fixed = _cached_prefit(dataset, basis, settings, False, identity)
@@ -162,71 +195,48 @@ def _moments(counts, low, high, order=2):
 
 
 def training_context(dataset):
-    """Keep Good train, monitoring and calibration roles separate and reproducible."""
+    """Select Good Train/Validation observations and preserve independent Test flags."""
     from scripts.data.dials import fingerprint, validation_roles
 
     frame = dataset['frame'].copy()
-    if dataset.get('split_policy') != SPLIT_POLICY:
-        raise ValueError('Expected the shared RR/DCS/Muon-certified split policy')
+    policy = PU_COVERAGE_SPLIT_POLICY
+    if dataset.get('split_policy') != policy:
+        raise ValueError('Expected the PU-balanced physical-run split')
     if not frame.eta_entries.gt(0).all():
-        raise ValueError('Zero eta-entry LS must be excluded from all ML splits')
-    roles = dataset.get('validation_roles') or validation_roles(frame, quality_split=True)
-    if (frame.split.isin(('train', 'validation')) & ~frame.quality_pass).any():
-        raise ValueError('Train/Validation contains LS failing the quality split policy')
+        raise ValueError('Zero eta-entry LS must be excluded from ML observations')
+    reserved = frame.split.isin(('complexity_fit', 'complexity_evaluate', 'train', 'validation'))
+    if not frame.loc[reserved, 'quality_pass'].all():
+        raise ValueError('A reserved observation fails its campaign quality definition')
+    if 'run_role' not in frame or frame.groupby('run_number').run_role.nunique().gt(1).any():
+        raise ValueError('Every physical run needs one saved role')
+    same_run_test = frame.run_role.ne('test') & frame.split.eq('test')
+    if (frame.loc[~same_run_test, 'split'].ne(frame.loc[~same_run_test, 'run_role']).any()
+            or frame.loc[same_run_test, 'quality_pass'].any()
+            or not frame.loc[same_run_test, 'test_group'].eq('same_run_test').all()
+            or frame.loc[same_run_test, 'common_test'].any()
+            or not frame.run_role.isin(('complexity_fit', 'complexity_evaluate', 'train', 'validation', 'test')).all()):
+        raise ValueError('Only failed-quality LS may enter the additional same-run Test')
+    if (frame.common_test & frame.split.ne('test')).any():
+        raise ValueError('Common Test data entered fitting or validation')
+    roles = validation_roles(frame, quality_split=True, policy=policy)
     train = frame.split.eq('train').to_numpy()
-    monitor = (frame.split.eq('validation') & frame.run_number.isin(roles['monitor_runs'])).to_numpy()
-    calibration = (frame.split.eq('validation') & frame.run_number.isin(roles['calibration_runs'])).to_numpy()
-    certified = frame.muon_certified.to_numpy(dtype=bool)
-    fit_monitor = np.flatnonzero(monitor)
-    fit_monitor = np.random.default_rng(SEED).choice(fit_monitor, min(MONITOR_LIMIT, len(fit_monitor)), replace=False)
-    if (train & monitor).any() or (train & calibration).any() or (monitor & calibration).any():
-        raise ValueError('Training, monitoring and calibration overlap')
-    signature = dict(version='unconditioned-signed-moments-v3',
+    validation = frame.split.eq('validation').to_numpy()
+    if not train.any() or not validation.any():
+        raise ValueError('Train and Validation must both be nonempty')
+    signature = dict(version='quality-campaign-ls-v2', campaign=dataset['campaign'],
                      data_fingerprint=fingerprint(dataset), seed=SEED,
-                     split_policy=dataset['split_policy'],
-                     selection='Zero eta ROOT entries excluded from all ML splits; Train/Validation require '
-                               'RR Good AND DCS-pass AND Muon-certified; remaining positive-eta LS Test',
-                     muon_certification_sha256=hashlib.sha256(certified.astype(np.uint8).tobytes()).hexdigest(),
+                     split_policy=policy, validation_policy='shared',
+                     selection=('Only selected Good LS from reserved physical runs enter fitting/validation; '
+                                'failed-quality LS enter additional same-run Test; PU-covered run holdouts precede LS grouping'),
                      training_ls=int(train.sum()), monitor_runs=roles['monitor_runs'],
-                     calibration_runs=roles['calibration_runs'])
+                     calibration_runs=roles['calibration_runs'],
+                     complexity_fit_runs=dataset['run_split']['complexity_fit'],
+                     complexity_evaluate_runs=dataset['run_split']['complexity_evaluate'])
+    signature['pu_coverage'] = dataset['pu_coverage']
     if dataset.get('ls_grouping'):
         signature['ls_grouping'] = dataset['ls_grouping']
-    return dict(frame=frame, train=train, monitor_indices=fit_monitor,
-                calibration=calibration, signature=signature)
-
-
-def load_muon_certification(frame):
-    """Return inclusive nominal and separate 2025/2026 low-PU certification.
-
-    Files are public CMS JSON snapshots stored verbatim by the metadata muon
-    recipe. Missing annual files are an error, not an uncertified verdict.
-    This mask selects fitting LS; the split policy keeps the raw RR verdict
-    separately when assigning operational Good/Bad labels.
-    """
-    from scripts.data.metadata import validate_lumi_mask
-
-    certified = np.zeros(len(frame), dtype=bool)
-    years = frame.dataset.str.extract(r'/Run(20\d\d)', expand=False)
-    if years.isna().any():
-        raise ValueError('Dataset year is required for Muon certification')
-    for year in sorted(years.unique()):
-        paths = [Path('data/rr') / f'{year}_muon.json']
-        if year in ('2025', '2026'):
-            paths.append(Path('data/rr') / f'{year}_lowPU.json')
-        annual_positions = np.flatnonzero(years.eq(year).to_numpy())
-        annual = frame.iloc[annual_positions][['run_number', 'ls_number']]
-        for path in paths:
-            if not path.is_file():
-                raise FileNotFoundError(f'Missing Muon certification: {path}; '
-                                        f'run bash runs/data/muon_cert.sh --years {year}')
-            intervals = json.loads(path.read_bytes())
-            validate_lumi_mask(intervals)
-            for run, positions in annual.groupby('run_number', sort=False).indices.items():
-                rows = annual_positions[positions]
-                ls = annual.iloc[positions].ls_number.to_numpy()
-                for first, last in intervals.get(str(int(run)), []):
-                    certified[rows] |= (ls >= first) & (ls <= last)
-    return certified
+    return dict(frame=frame, train=train, monitor_indices=np.flatnonzero(validation),
+                calibration=validation.copy(), signature=signature)
 
 
 def model_features(dataset, spec, settings, basis=None):

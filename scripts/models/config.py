@@ -8,10 +8,15 @@ DIALS = Path("data/dials")
 PROMPT_RECO_PATTERN = r"^/Muon0/Run20\d\d[A-Z]-PromptReco-v\d+/DQMIO$"
 RR_DATA = Path("data/rr")
 DCS_DATA = Path("data/dcs")
+MUON_JSON_DATA = Path("data/muon_json")
+GOLDEN_JSON_DATA = Path("data/golden_json")
 IDS = ["dataset", "run_number", "ls_number"]
 SEED = 42
-LS_MODES = ('ls_no_group', 'ls_group_1000glb', 'ls_group_7pb', 'ls_group_1pb')
-SPLIT_POLICY = "rr_dcs_muon_positive_eta_v1"
+PU_COVERAGE_SPLIT_POLICY = 'quality_campaign_ls_pu_holdout_v3'
+CAMPAIGNS = ('01_rr_muon', '02_json_dcs_rr_muon', '03_json_golden_rr_all')
+DEFAULT_CAMPAIGN = CAMPAIGNS[0]
+LS_MODES = ('ls_group_1pb', 'ls_no_group')
+SPLIT_POLICY = PU_COVERAGE_SPLIT_POLICY
 SPECIAL_RUNS = (398902, 398903)
 
 # Fixed historical examples, not training or threshold selections.
@@ -32,21 +37,33 @@ MODEL_MES = (
     "Muons__globalMuons__GeneralProperties__NumberOfMeanRecHitsPerTrack_glb",
     "Muons__standAloneMuonsUpdatedAtVtx__HitProperties__NumberOfValidRecHitsPerTrack_sta",
 )
+HIT_MES = (
+    "Muons__globalMuons__GeneralProperties__NumberOfMeanRecHitsPerTrack_glb",
+    "Muons__standAloneMuonsUpdatedAtVtx__HitProperties__NumberOfValidRecHitsPerTrack_sta",
+)
+ME_SETS = {'8ME': MODEL_MES, '6ME': tuple(name for name in MODEL_MES if name not in HIT_MES)}
 
 REFERENCE_SCORE = "00_ref_score"
 TWO_FEATURE_AE = "01_ae_2feat"
 GMM_MSE = "02_ae_gmm_mse"
 GMM_DEVIANCE = "03_ae_gmm_deviance"
-GMM_NORM_DEVIANCE = "04_ae_gmm_deviance_norm_me_bin"
+GMM_ME_NORM_DEVIANCE = "04_ae_gmm_deviance_norm_me"
 MAIN_EXPERIMENT = GMM_DEVIANCE
 DEFAULT_LS_MODE = "ls_group_1pb"
-MAIN_PREDICTIONS = OUT / "predict" / DEFAULT_LS_MODE / MAIN_EXPERIMENT
+MAIN_PREDICTIONS = OUT / "predict" / DEFAULT_CAMPAIGN / DEFAULT_LS_MODE / MAIN_EXPERIMENT
 EXPERIMENTS = {
     TWO_FEATURE_AE: "Mean/std AE using signed eta; no external model inputs",
-    GMM_MSE: "Masked free16 GMM AE with bin-normalized Input–Predict MSE",
-    GMM_DEVIANCE: "Masked free16 GMM AE with Input–Predict count deviance loss and score",
-    GMM_NORM_DEVIANCE: "Masked free16 GMM AE with frozen Good-Train ME/bin-normalized deviance",
+    GMM_MSE: "Masked GMM AE with selected component counts with bin-normalized Input–Predict MSE",
+    GMM_DEVIANCE: "Masked GMM AE with selected component counts with Input–Predict count deviance loss and score",
+    GMM_ME_NORM_DEVIANCE: "Masked GMM AE with selected component counts with frozen Good-Train ME-normalized deviance; no bin weights",
 }
+
+
+def output_scope(scope, campaign=DEFAULT_CAMPAIGN):
+    """Store each quality definition and LS treatment separately."""
+    if campaign not in CAMPAIGNS or scope not in LS_MODES:
+        raise ValueError('Expected a supported quality campaign and LS mode')
+    return Path(campaign) / scope
 
 
 def dials_folder(dataset, run, root=None):

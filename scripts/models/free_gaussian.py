@@ -7,6 +7,15 @@ from scipy.special import ndtr
 import torch
 
 
+MAX_COMPONENT_ELEMENTS = 2**24
+
+
+def parameter_slices(basis):
+    """Locate each ME's contiguous weights, means and log-sigma block."""
+    offsets = np.cumsum([0]+[3*len(item['weights']) for item in basis])
+    return [slice(int(first), int(last)) for first, last in zip(offsets[:-1], offsets[1:])]
+
+
 def _components_torch(means, scales, edges, periodic):
     """Native-bin masses, reusing each edge CDF and wrapping phi."""
     probability = means.new_zeros((len(means), len(edges)-1, means.shape[1]))
@@ -104,7 +113,7 @@ def decode_free(features, basis, max_scale=.5):
 def prefit_free(histograms, basis, settings, initial_weights=None):
     """Fit independent LS mixtures in batches; no Dirichlet or shape prior.
 
-    Train parameters initialize every fit. All sixteen means and widths can
+    Train parameters initialize every fit. All component means and widths can
     move throughout their valid range. The finite iteration budget is recorded;
     it must not be confused with proof that every LS reached convergence.
     """
@@ -138,8 +147,10 @@ def prefit_free(histograms, basis, settings, initial_weights=None):
             raise ValueError('Maximum sigma is below the minimum sigma')
         output = np.zeros((size, 3*k), dtype=np.float32)
         gains, stable, fitted = 0., 0, 0
-        for start in range(0, size, batch):
-            stop = min(start+batch, size)
+        # Bound the differentiable [LS, bin, Gaussian] tensor for large K.
+        me_batch = min(batch, max(1, MAX_COMPONENT_ELEMENTS//histogram.shape[1]//k))
+        for start in range(0, size, me_batch):
+            stop = min(start+me_batch, size)
             counts = histogram[start:stop]
             if not np.isfinite(counts).all() or (counts < 0).any():
                 raise ValueError('Expected finite nonnegative histogram counts')
@@ -193,13 +204,13 @@ def prefit_free(histograms, basis, settings, initial_weights=None):
             gains += float((first_loss-best_loss).sum().cpu())
             stable += int((last_change < settings.get('prefit_tolerance', 1e-6)).sum().cpu())
             fitted += len(rows)
-            if start and start//batch % 20 == 0:
+            if start and start//me_batch % 20 == 0:
                 print(f'Free prefit {item["stem"]}: {stop:,}/{size:,} LS, {perf_counter()-started:.0f}s', flush=True)
         features.append(output)
         owners.extend([me]*(3*k))
         names.extend(f'{item["stem"]}__g{i}_{kind}' for kind in ('weight', 'mean', 'log_sigma') for i in range(k))
         diagnostics.append(dict(me=item['stem'], observed_ls=fitted, seconds=perf_counter()-started,
-            iterations=iterations, device=str(device), mean_NLL_improvement=gains/max(1, fitted),
+            iterations=iterations, batch_size=me_batch, device=str(device), mean_NLL_improvement=gains/max(1, fitted),
             final_step_stable_fraction=stable/max(1, fitted)))
         print(f'Free prefit {item["stem"]}: complete in {diagnostics[-1]["seconds"]:.1f}s', flush=True)
         first += k

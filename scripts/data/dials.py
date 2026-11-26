@@ -1,4 +1,4 @@
-"""Read cached Muon MEs and annual Run Registry metadata for run labels."""
+"""Join cached native Muon histograms to quality masks and split physical runs."""
 
 import hashlib
 import json
@@ -7,11 +7,42 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import pyarrow.parquet as pq
-from sklearn.model_selection import train_test_split
 
-from scripts.models.config import (DCS_DATA, DIALS, IDS, MODEL_MES, PROMPT_RECO_PATTERN,
-                    REGIONS, RR_DATA, SEED, SPECIAL_RUNS, SPLIT_POLICY, cached_runs, dials_folder)
+from scripts.models.config import (CAMPAIGNS, DEFAULT_CAMPAIGN, DCS_DATA, DIALS, GOLDEN_JSON_DATA,
+    IDS, MODEL_MES, ME_SETS, MUON_JSON_DATA, OUT, PROMPT_RECO_PATTERN,
+    PU_COVERAGE_SPLIT_POLICY, RR_DATA, SEED,
+    SPLIT_POLICY, cached_runs, dials_folder)
 from scripts.models.preprocessing import _moments
+
+
+RR_COMPONENTS = {
+    'muon': 'muon-muon', 'tracking': 'tracker-track',
+    'pixel': 'tracker-pixel', 'strip': 'tracker-strip',
+    'csc': 'csc-csc', 'dt': 'dt-dt', 'rpc': 'rpc-rpc', 'gem': 'gem-gem',
+    'l1mu': 'l1t-l1tmu', 'hlt_muon': 'hlt-muons', 'lumi': 'lumi-lumi',
+}
+
+
+CAMPAIGN_FLAGS = {
+    '01_rr_muon': 'rr_muon',
+    '02_json_dcs_rr_muon': 'rr_dcs',
+    '03_json_golden_rr_all': 'golden_rr_all',
+}
+# Main RR objects only; do not require inactive technical subcomponents.
+RR_ALL_COMPONENTS = (*RR_COMPONENTS.values(), 'ecal-ecal', 'hcal-hcal',
+                     'egamma-egamma', 'jetmet-jetmet', 'l1t-l1t', 'hlt-hlt')
+PU_EDGES = (0., 10., 20., 40., 60., np.inf)
+PU_BIN_LABELS = ('PU < 10', '10 <= PU < 20', '20 <= PU < 40', '40 <= PU < 60', 'PU >= 60')
+PU_PROFILE_COLUMNS = ('pu_lumi_0_10', 'pu_lumi_10_20', 'pu_lumi_20_40',
+                      'pu_lumi_40_60', 'pu_lumi_60_inf')
+PU_GROUP_LUMI_COLUMNS = tuple(name.replace('pu_lumi_', 'pu_group_lumi_') for name in PU_PROFILE_COLUMNS)
+PU_GROUP_COUNT_COLUMNS = tuple(name.replace('pu_lumi_', 'pu_groups_') for name in PU_PROFILE_COLUMNS)
+
+
+def matching_cached_rows(cached, current, *, campaign=None):
+    """Require frozen inference to reproduce every native quality/split column."""
+    return (set(current).issubset(cached)
+            and cached[list(current)].reset_index(drop=True).equals(current.reset_index(drop=True)))
 
 
 def _integers(values, dtype, description):
@@ -84,9 +115,23 @@ def rr_verdict(counts):
     return "unknown"
 
 
+def rr_status_counts(ranges):
+    """Count LS per status from one component's inclusive RR intervals."""
+    if not isinstance(ranges, list):
+        raise ValueError("Expected RR component LS ranges")
+    counts, previous_end = {}, 0
+    for row in ranges:
+        first, last, status = row["start"], row["end"], row["status"]
+        if (type(first) is not int or type(last) is not int
+                or not previous_end < first <= last or not isinstance(status, str)):
+            raise ValueError("Invalid or overlapping RR component LS ranges")
+        counts[status] = counts.get(status, 0) + last-first+1
+        previous_end = last
+    return counts
+
 
 def load_run_labels(years=None):
-    """Derive Muon verdicts from annual RR JSON; absence never means Good."""
+    """Keep the run-level Muon policy while reading stored RR LS intervals."""
     files = (sorted(RR_DATA.glob("[0-9][0-9][0-9][0-9].json")) if years is None
              else [RR_DATA / f"{year}.json" for year in _years(years)])
     if not files:
@@ -103,10 +148,8 @@ def load_run_labels(years=None):
                 raise ValueError("Invalid RR run record")
             components = run.get("components") or {}
             if not isinstance(components, dict):
-                raise ValueError("Expected RR component verdict counts")
-            counts = components.get("muon") or {}
-            if not isinstance(counts, dict):
-                raise ValueError("Expected RR component verdict counts")
+                raise ValueError("Expected RR components")
+            counts = rr_status_counts(components.get("muon-muon", []))
             rows.append(dict(run_number=run["run_number"],
                              label="unknown" if run.get("deleted") or run.get("rr_dataset") == "online"
                              else rr_verdict(counts)))
@@ -119,76 +162,429 @@ def load_run_labels(years=None):
     return labels.set_index("run_number").label
 
 
-def assign_quality_splits(frame, run_split=None, *, policy=SPLIT_POLICY):
-    """Reserve Good run roles, then put every LS failing quality in Test.
+def _rr_registry(frame):
+    """Read the annual RR snapshots needed by a set of cached LS."""
+    registry = {}
+    years = frame.dataset.str.extract(r'/Run(20\d\d)', expand=False)
+    if years.isna().any():
+        raise ValueError('Dataset year is needed to match RR LS states')
+    for year in sorted(years.unique()):
+        path = RR_DATA/f'{year}.json'
+        if not path.is_file():
+            continue
+        for row in json.loads(path.read_text())['runs']:
+            run = int(row['run_number'])
+            if run in registry:
+                raise ValueError('Duplicate RR run across annual files')
+            registry[run] = row
+    return registry
 
-    Only RR-Good, DCS-pass, Muon-certified LS with positive eta ROOT entries
-    can enter Train/Validation. Zero-entry LS are operationally Bad, then
-    excluded from every ML split by load_dataset. Positive low counts remain
-    eligible. Run roles are reserved from RR/DCS/JSON quality before this veto.
-    Fresh roles use all selected years. Supplied checkpoint roles are replayed,
-    with unseen runs held out. Failed LS from a reserved fitting run are tagged
-    explicitly; they are not independent held-out-run observations.
-    """
-    from scripts.models.preprocessing import load_muon_certification
 
-    if policy != SPLIT_POLICY:
-        raise ValueError('Unknown quality split policy')
-    frame = frame.copy()
-    if 'rr_label' not in frame:
-        frame['rr_label'] = frame['label']
-    if 'muon_certified' not in frame:
-        frame['muon_certified'] = load_muon_certification(frame)
-    frame['muon_certified'] = frame.muon_certified.fillna(False).astype(bool)
-    quality = (frame.rr_label.eq('good') & frame.dcs_pass.fillna(False)
-               & frame.muon_certified)
-    positive_eta = frame.eta_entries.gt(0)
-    frame['quality_pass'] = quality & positive_eta
-    bad = (frame.rr_label.eq('bad') | ~frame.dcs_pass.fillna(False)
-           | ~frame.muon_certified | ~positive_eta)
-    frame['label'] = np.select([bad, frame.quality_pass],
-                                ['bad', 'good'], default='unknown')
+def load_rr_components(frame):
+    """Match Muon-related RR objects to their native Offline LS states."""
+    registry = _rr_registry(frame)
+    statuses = {f'rr_{name}_status': np.full(len(frame), 'MISSING', dtype=object)
+                for name in RR_COMPONENTS}
+    for run, positions in frame.groupby('run_number', sort=False).indices.items():
+        row = registry.get(int(run), {})
+        if row.get('deleted') or row.get('rr_dataset') == 'online':
+            continue
+        ls = frame.iloc[positions].ls_number.to_numpy()
+        for name, key in RR_COMPONENTS.items():
+            ranges = row.get('components', {}).get(key, [])
+            rr_status_counts(ranges)
+            for interval in ranges:
+                selected = (ls >= interval['start']) & (ls <= interval['end'])
+                statuses[f'rr_{name}_status'][positions[selected]] = interval['status']
+    return pd.DataFrame(statuses, index=frame.index)
+
+
+def load_rr_muon(frame):
+    """Match Offline Muon statuses to LS; online records never certify LS."""
+    registry = _rr_registry(frame)
+    status = np.full(len(frame), 'MISSING', dtype=object)
+    source = np.full(len(frame), '', dtype=object)
+    bad_run = np.zeros(len(frame), dtype=bool)
+    for run, positions in frame.groupby('run_number', sort=False).indices.items():
+        row = registry.get(int(run), {})
+        source[positions] = row.get('rr_dataset', '')
+        if row.get('deleted') or row.get('rr_dataset') == 'online':
+            continue
+        ranges = row.get('components', {}).get('muon-muon', [])
+        counts = rr_status_counts(ranges)
+        bad_run[positions] = counts.get('BAD', 0) > 0
+        ls = frame.iloc[positions].ls_number.to_numpy()
+        for interval in ranges:
+            selected = (ls >= interval['start']) & (ls <= interval['end'])
+            status[positions[selected]] = interval['status']
+    return pd.DataFrame(dict(rr_muon_status=status, rr_dataset=source, rr_bad_run=bad_run,
+                             rr_label=np.select([status == 'GOOD', status == 'BAD'],
+                                                ['good', 'bad'], default='unknown')),
+                        index=frame.index)
+
+
+def load_muon_json(years):
+    """Union official annual Muon masks with their separately published low-PU masks."""
+    from scripts.data.metadata import validate_lumi_mask
+
+    intervals = {}
+    for year in _years(years):
+        paths = [MUON_JSON_DATA/f'{year}.json']
+        if year in (2025, 2026):
+            paths.append(MUON_JSON_DATA/f'{year}_lowPU.json')
+        for path in paths:
+            if not path.is_file():
+                raise FileNotFoundError(f'Missing official Muon JSON: {path}; run bash runs/data/muon_cert.sh')
+            payload = json.loads(path.read_text())
+            validate_lumi_mask(payload)
+            for run, ranges in payload.items():
+                intervals.setdefault(run, []).extend(ranges)
+    return intervals
+
+
+def mask_pass(frame, intervals):
+    """Match the standard inclusive CMS run/LS intervals without changing their bytes."""
+    runs, ls = frame.run_number.to_numpy(), frame.ls_number.to_numpy()
+    passed = np.zeros(len(frame), dtype=bool)
+    for run in np.unique(runs):
+        rows = runs == run
+        for first, last in intervals.get(str(int(run)), []):
+            passed |= rows & (ls >= first) & (ls <= last)
+    return passed
+
+
+def load_golden_json(years):
+    from scripts.data.metadata import validate_lumi_mask
+
+    intervals = {}
+    for year in _years(years):
+        path = GOLDEN_JSON_DATA/f'{year}.json'
+        if not path.is_file():
+            raise FileNotFoundError(f'Missing official Golden JSON: {path}; run bash runs/data/golden_cert.sh')
+        annual = json.loads(path.read_text())
+        validate_lumi_mask(annual)
+        intervals.update(annual)
+    return intervals
+
+
+def rr_all_good(frame):
+    """Require native GOOD intervals for every selected main RR object."""
+    registry = _rr_registry(frame)
+    passed = np.ones(len(frame), dtype=bool)
+    for run, positions in frame.groupby('run_number', sort=False).indices.items():
+        row = registry.get(int(run), {})
+        sections = frame.iloc[positions].ls_number.to_numpy()
+        if row.get('deleted') or row.get('rr_dataset') == 'online':
+            passed[positions] = False
+            continue
+        for component in RR_ALL_COMPONENTS:
+            good = np.zeros(len(positions), dtype=bool)
+            ranges = row.get('components', {}).get(component, [])
+            rr_status_counts(ranges)
+            for interval in ranges:
+                if interval['status'] == 'GOOD':
+                    good |= (sections >= interval['start']) & (sections <= interval['end'])
+            passed[positions] &= good
+    return passed
+
+
+def quality_sources(years):
+    """Identify the exact cached RR and certification snapshots."""
+    files = []
+    for year in _years(years):
+        files.extend([RR_DATA/f'{year}.json', DCS_DATA/f'{year}.json',
+                      MUON_JSON_DATA/f'{year}.json', GOLDEN_JSON_DATA/f'{year}.json'])
+        if year in (2025, 2026):
+            files.append(MUON_JSON_DATA/f'{year}_lowPU.json')
+    return {str(path): hashlib.sha256(path.read_bytes()).hexdigest() for path in files}
+
+
+
+def _pu_run_profiles(frame):
+    """Summarize qualified LS using OMS luminosity, never histogram shapes or scores."""
+    sources, tables = {}, []
+    for year in sorted(frame.era.str[:4].unique()):
+        path = Path('data/oms')/f'{year}.json'
+        sources[str(path)] = hashlib.sha256(path.read_bytes()).hexdigest()
+        table = pd.DataFrame(json.loads(path.read_text())['lumisections'])
+        tables.append(table[['run_number', 'lumisection_number', 'pileup',
+                             'recorded_lumi_per_lumisection']])
+    oms = pd.concat(tables, ignore_index=True).rename(columns={
+        'lumisection_number': 'ls_number', 'recorded_lumi_per_lumisection': 'lumi'})
+    if oms.duplicated(['run_number', 'ls_number']).any():
+        raise ValueError('Duplicate OMS run/LS records in PU allocation')
+    status_columns = sorted(name for name in frame if name.startswith('rr_') and name.endswith('_status'))
+    keys = ['dataset', 'run_number', 'dcs_pass', 'muon_json_pass', 'golden_json_pass',
+            *[f'{prefix}_pass' for prefix in CAMPAIGN_FLAGS.values()], *status_columns]
+    good = frame.loc[frame.quality_pass, [*keys, 'ls_number']].merge(
+        oms, on=['run_number', 'ls_number'], how='left', validate='one_to_one')
+    if (not np.isfinite(good[['pileup', 'lumi']]).all().all()
+            or (good[['pileup', 'lumi']] < 0).any().any()):
+        raise ValueError('Qualified LS need finite nonnegative OMS pile-up and recorded luminosity')
+    good['pu_bin'] = np.searchsorted(PU_EDGES[1:-1], good.pileup, side='right')
+    profiles = frame.groupby('run_number', sort=True).agg(
+        era=('era', 'first'), mandatory_bad_run=('rr_bad_run', 'any'))
+    profiles['year'] = profiles.era.str[:4]
+    profiles['good_ls'] = good.groupby('run_number').size().reindex(profiles.index, fill_value=0)
+    mass = good.groupby(['run_number', 'pu_bin']).lumi.sum().unstack(fill_value=0)
+    for i, name in enumerate(PU_PROFILE_COLUMNS):
+        profiles[name] = mass.get(i, pd.Series(dtype=float)).reindex(profiles.index, fill_value=0)
+    # Metadata-only 1 pb groups identify conditions that survive grouping. No ME
+    # contents enter this profile, and the resulting run roles are shared by modes.
+    good = good.sort_values(IDS, kind='stable').reset_index(drop=True)
+    boundaries = good[keys].ne(good[keys].shift()).any(axis=1) | good.ls_number.diff().ne(1)
+    segments = np.flatnonzero(boundaries)
+    luminosity = good.lumi.to_numpy(float)
+    partitions = []
+    for begin, end in zip(segments, np.r_[segments[1:], len(good)]):
+        first, accumulated, completed = begin, 0., len(partitions)
+        for row in range(begin, end):
+            accumulated += luminosity[row]
+            if accumulated >= 1-1e-12:
+                partitions.append([first, row+1])
+                first, accumulated = row+1, 0.
+        if first < end and len(partitions) > completed:
+            partitions[-1][1] = end
+    if not partitions:
+        raise ValueError('No qualified metadata segments reach 1 pb for PU allocation')
+    first, stop = np.asarray(partitions).T
+    cumulative = np.r_[0., luminosity.cumsum()]
+    weighted = np.r_[0., (luminosity*good.pileup.to_numpy(float)).cumsum()]
+    group_lumi = cumulative[stop]-cumulative[first]
+    grouped = pd.DataFrame({'run_number': good.run_number.iloc[first].to_numpy(),
+        'lumi': group_lumi, 'pu_bin': np.searchsorted(PU_EDGES[1:-1],
+            (weighted[stop]-weighted[first])/group_lumi, side='right')})
+    grouped_mass = grouped.groupby(['run_number', 'pu_bin']).lumi.sum().unstack(fill_value=0)
+    grouped_count = grouped.groupby(['run_number', 'pu_bin']).size().unstack(fill_value=0)
+    for i, (mass_name, count_name) in enumerate(zip(PU_GROUP_LUMI_COLUMNS, PU_GROUP_COUNT_COLUMNS)):
+        profiles[mass_name] = grouped_mass.get(i, pd.Series(dtype=float)).reindex(profiles.index, fill_value=0)
+        profiles[count_name] = grouped_count.get(i, pd.Series(dtype=int)).reindex(profiles.index, fill_value=0)
+    profiles['good_recorded_lumi_pb'] = profiles[list(PU_PROFILE_COLUMNS)].sum(axis=1)
+    profiles['eligible'] = profiles.good_ls.gt(0) & ~profiles.mandatory_bad_run
+    return profiles.reset_index(), sources
+
+
+def _partition_pu_runs(profiles, fractions=None):
+    """Match PU profiles under exact year quotas; freeze Test before other roles."""
+    fractions = fractions or dict(complexity_fit=.16, complexity_evaluate=.04,
+                                 train=.40, validation=.20, test=.20)
+    names, fractions = tuple(fractions), np.asarray(list(fractions.values()))
+    if not np.isclose(fractions.sum(), 1):
+        raise ValueError('PU role fractions must sum to one')
+    profiles = profiles.loc[profiles.eligible].sort_values('run_number').reset_index(drop=True)
+    if profiles.empty:
+        raise ValueError('PU coverage needs quality-qualified non-Bad runs')
+    quotas = {}
+    for year, annual in profiles.groupby('year', sort=True):
+        target = len(annual)*fractions
+        counts = np.floor(target).astype(int)
+        counts[np.argsort(-(target-counts), kind='stable')[:len(annual)-counts.sum()]] += 1
+        quotas[year] = dict(zip(names, counts))
+    mass = profiles[list(PU_GROUP_LUMI_COLUMNS)].to_numpy(float)
+    missing = mass.sum(axis=1) == 0
+    mass[missing] = profiles.loc[missing, list(PU_PROFILE_COLUMNS)].to_numpy(float)
+    totals = mass.sum(axis=1, keepdims=True)
+    features = np.divide(mass, totals, out=np.zeros_like(mass), where=totals > 0)
+    column_total = features.sum(axis=0, keepdims=True)
+    features = np.divide(features, column_total, out=np.zeros_like(features), where=column_total > 0)
+    years = profiles.year.to_numpy()
+    presence = profiles[list(PU_GROUP_COUNT_COLUMNS)].to_numpy(float) > 0
+    required = np.zeros((len(names), len(PU_BIN_LABELS)), dtype=int)
+    priority = [name for name in ('train', 'validation', 'test', 'complexity_fit',
+                'complexity_evaluate', 'monitor', 'calibration') if name in names]
+    for column, available in enumerate(presence.sum(axis=0)):
+        for name in priority[:min(int(available), len(priority))]:
+            required[names.index(name), column] = 1
+        if 'validation' in names and available >= len(names)+1:
+            required[names.index('validation'), column] = 2
+        if 'train' in names and available >= len(names)+2:
+            required[names.index('train'), column] = 2
+    free = np.ones(len(profiles), dtype=bool)
+    tie = np.random.default_rng(SEED).random(len(profiles))*1e-12
+    roles = {name: set() for name in names}
+    order = [name for name in ('test', 'train', 'validation', 'complexity_fit',
+             'complexity_evaluate', 'monitor', 'calibration') if name in names]
+    assignment = np.full(len(profiles), -1, dtype=int)
+    for name in order[:-1]:
+        role = names.index(name)
+        remaining = {year: count[name] for year, count in quotas.items()}
+        target = features.sum(axis=0)*fractions[names.index(name)]
+        selected = np.zeros(features.shape[1])
+        coverage = np.zeros(features.shape[1], dtype=int)
+        for _ in range(sum(remaining.values())):
+            available = free & np.asarray([remaining[year] > 0 for year in years])
+            benefit = 2*features@(target-selected)-(features*features).sum(axis=1)+tie
+            benefit += (presence & (coverage < required[role])).sum(axis=1)
+            index = int(np.argmax(np.where(available, benefit, -np.inf)))
+            if not available[index]:
+                raise ValueError('PU allocation exhausted a physical-run year quota')
+            roles[name].add(int(profiles.run_number.iloc[index]))
+            selected += features[index]
+            coverage += presence[index]
+            free[index] = False
+            assignment[index] = role
+            remaining[years[index]] -= 1
+    roles[order[-1]] = set(profiles.loc[free, 'run_number'].astype(int))
+    assignment[free] = names.index(order[-1])
+    # A few metadata-only swaps improve the joint profile balance, notably when
+    # one rare operating condition is concentrated in an indivisible long run.
+    # Test never moves, and swaps within the same year preserve every quota.
+    for _ in range(12):
+        best = (1e-12, None, None)
+        error = np.asarray([features[assignment == role].sum(axis=0)
+                            -features.sum(axis=0)*fraction for role, fraction in enumerate(fractions)])
+        coverage = np.asarray([presence[assignment == role].sum(axis=0) for role in range(len(names))])
+        movable = [role for role, name in enumerate(names) if name != 'test']
+        for year in quotas:
+            for offset, left in enumerate(movable):
+                a = np.flatnonzero((assignment == left) & (years == year))
+                for right in movable[offset+1:]:
+                    b = np.flatnonzero((assignment == right) & (years == year))
+                    if not len(a) or not len(b):
+                        continue
+                    delta = features[a, None]-features[None, b]
+                    benefit = 2*((error[left]-error[right])*delta).sum(axis=2)-2*(delta*delta).sum(axis=2)
+                    change = presence[a, None].astype(int)-presence[None, b].astype(int)
+                    previous = np.maximum(required[left]-coverage[left], 0).sum()+np.maximum(required[right]-coverage[right], 0).sum()
+                    after = (np.maximum(required[left]-coverage[left]+change, 0).sum(axis=2)
+                             +np.maximum(required[right]-coverage[right]-change, 0).sum(axis=2))
+                    benefit += previous-after
+                    index = np.unravel_index(np.argmax(benefit), benefit.shape)
+                    if benefit[index] > best[0]:
+                        best = (float(benefit[index]), int(a[index[0]]), int(b[index[1]]))
+        if best[1] is None:
+            break
+        a, b = best[1:]
+        assignment[a], assignment[b] = assignment[b], assignment[a]
+    roles = {name: set(profiles.loc[assignment == role, 'run_number'].astype(int))
+             for role, name in enumerate(names)}
+    for year, counts in quotas.items():
+        annual = set(profiles.loc[profiles.year.eq(year), 'run_number'])
+        if any(len(roles[name] & annual) != counts[name] for name in names):
+            raise ValueError('PU allocation differs from its year-balanced role quotas')
+    return roles
+
+
+def _assign_pu_coverage_splits(frame, run_split=None, *, policy=PU_COVERAGE_SPLIT_POLICY,
+                               campaign=DEFAULT_CAMPAIGN):
+    """Freeze a shared PU-balanced run holdout, then allocate qualified LS."""
+    if policy != PU_COVERAGE_SPLIT_POLICY or campaign not in CAMPAIGNS:
+        raise ValueError('Unknown PU-balanced quality campaign')
+    frame = frame.copy().drop(columns='validation_role', errors='ignore')
+    if frame.groupby('run_number').dataset.nunique().gt(1).any():
+        raise ValueError('Choose one processing per physical run before assigning roles')
     observed = set(frame.run_number)
-    if run_split is None:
-        qualified = frame.loc[quality,
-                              ['run_number', 'era']].drop_duplicates('run_number')
-        try:
-            train, holdout = train_test_split(qualified, train_size=.70, random_state=SEED,
-                                             stratify=qualified.era)
-            validation, _ = train_test_split(holdout, train_size=.5, random_state=SEED,
-                                             stratify=holdout.era)
-        except ValueError as error:
-            raise ValueError('Not enough quality-qualified Good runs for era-stratified 70/15/15 roles') from error
-        roles = {'train': set(train.run_number), 'validation': set(validation.run_number)}
-        roles['test'] = observed-roles['train']-roles['validation']
+    profiles = {}
+    for name, prefix in CAMPAIGN_FLAGS.items():
+        candidate = frame.assign(quality_pass=frame[f'{prefix}_pass'] & frame.eta_entries.gt(0))
+        profiles[name], sources = _pu_run_profiles(candidate)
+    baseline_roles = _partition_pu_runs(profiles[DEFAULT_CAMPAIGN])
+    broad_eligible = set(profiles[DEFAULT_CAMPAIGN].loc[profiles[DEFAULT_CAMPAIGN].eligible, 'run_number'])
+    common = baseline_roles['test'] | (observed-broad_eligible)
+    profile = profiles[campaign]
+    eligible = set(profile.loc[profile.eligible, 'run_number'])
+    if run_split is not None:
+        roles = {name: set(members) for name, members in run_split.items()}
+    elif campaign == DEFAULT_CAMPAIGN:
+        roles = baseline_roles
+        roles['test'] = common
     else:
-        roles = {name: set(run_split[name]) for name in ('train', 'validation', 'test')}
-        roles['test'] |= observed-roles['train']-roles['validation']
-    if any(roles[a] & roles[b] for a, b in (('train', 'validation'), ('train', 'test'), ('validation', 'test'))):
-        raise ValueError('Reserved Train/Validation/Test run roles must be disjoint')
-    frame['split'] = 'test'
-    for name in ('train', 'validation'):
-        frame.loc[frame.quality_pass & frame.run_number.isin(roles[name]), 'split'] = name
-    seen_run = frame.run_number.isin(roles['train'] | roles['validation'])
+        developing = profile.loc[profile.eligible & ~profile.run_number.isin(common)]
+        roles = _partition_pu_runs(developing,
+            dict(complexity_fit=.20, complexity_evaluate=.05, train=.50, validation=.25))
+        roles['test'] = observed-set().union(*roles.values())
+    names = ('complexity_fit', 'complexity_evaluate', 'train', 'validation', 'test')
+    if (set(roles) != set(names) or set().union(*roles.values()) != observed
+            or any(roles[a] & roles[b] for i, a in enumerate(names) for b in names[i+1:])
+            or set().union(*(roles[name] for name in names[:-1]))-eligible
+            or not common.issubset(roles['test'])):
+        raise ValueError('Run roles must be disjoint and preserve the shared blind Test')
+    mandatory_bad = set(profile.loc[profile.mandatory_bad_run, 'run_number'])
+    if not mandatory_bad.issubset(roles['test']):
+        raise ValueError('Every RR-Muon Bad physical run must remain entirely in Test')
+    membership = {run: name for name, members in roles.items() for run in members}
+    prefix = CAMPAIGN_FLAGS[campaign]
+    frame['campaign_pass'] = frame[f'{prefix}_pass']
+    frame['campaign_run_pass'] = frame[f'{prefix}_run_pass']
+    frame['quality_pass'] = frame.campaign_pass & frame.eta_entries.gt(0)
+    frame['run_role'] = frame.run_number.map(membership)
+    frame['split'] = frame.run_role
+    same_run_test = frame.run_role.ne('test') & ~frame.quality_pass
+    frame.loc[same_run_test, 'split'] = 'test'
+    frame['common_test'] = frame.run_role.eq('test') & frame.run_number.isin(common)
     frame['test_group'] = np.where(frame.split.eq('test'),
-        np.where(seen_run, 'seen_run_quality_fail', 'held_out_run'), '')
-    return frame, {name: sorted(int(run) for run in members) for name, members in roles.items()}
+        np.where(frame.common_test, 'common_test', 'additional_test'), '')
+    frame.loc[same_run_test, 'test_group'] = 'same_run_test'
+    roles = {name: sorted(int(run) for run in roles[name]) for name in names}
+    profile = profile.assign(role=profile.run_number.map(membership),
+                             common_test=profile.run_number.isin(common))
+    destination = OUT/'dataset'/campaign/'pu_coverage'
+    destination.mkdir(parents=True, exist_ok=True)
+    text = profile.to_csv(index=False)
+    (destination/'run_profiles.csv').write_text(text)
+    provenance = dict(policy=PU_COVERAGE_SPLIT_POLICY, campaign=campaign, seed=SEED,
+        pu_edges=[0, 10, 20, 40, 60, None], fractions=dict(zip(names, (.16, .04, .40, .20, .20))),
+        selection=f'LS-level {prefix}; every RR-Muon Bad run is mandatory Test',
+        rr_all_components=list(RR_ALL_COMPONENTS),
+        allocation='Shared PU-balanced Test frozen from RR-Muon-qualified runs; remaining roles use year quotas and recorded-luminosity PU profiles',
+        failed_ls='Failed-quality development LS enter same_run_test, outside the independent run holdout',
+        common_test_runs=sorted(int(run) for run in common),
+        oms_sha256=sources, run_profiles_sha256=hashlib.sha256(text.encode()).hexdigest(),
+        validation='All qualified Validation observations monitor training and calibrate the threshold',
+        pu_group_runs_available={label: int(profile.loc[profile.eligible, column].gt(0).sum())
+                                 for label, column in zip(PU_BIN_LABELS, PU_GROUP_COUNT_COLUMNS)})
+    (destination/'metadata.json').write_text(json.dumps(provenance, indent=2)+'\n')
+    return frame, roles, provenance
 
 
-def load_dataset(root=DIALS, *, split=True, years=None, prompt_reco=False, quality_split=False):
-    """Read each selected parquet once; skip runs missing a selected ME.
+def assign_quality_splits(frame, run_split=None, *, policy=SPLIT_POLICY, campaign=DEFAULT_CAMPAIGN):
+    frame, roles, _ = _assign_pu_coverage_splits(frame, run_split, policy=policy, campaign=campaign)
+    return frame, roles
 
-    Legacy training splits discovered Muon0 PromptReco runs before excluding incomplete caches.
-    Each physical run must have one processing to avoid duplicated training LS.
-    Inference accepts any cached dataset unless prompt_reco is requested, with
-    every row initially assigned to Test. Native
-    signed bins, ROOT entries and in-range bin totals remain distinct. Moments
-    retain the signed native axis. quality_split reserves roles
-    only after reading LS quality and complete caches, using the selected years.
-    LS with zero Global Muon eta ROOT entries are excluded from all returned
-    arrays, after reserving physical-run roles. No positive-count threshold
-    is applied. No DIALS calls are made and source cache files are untouched.
+
+def apply_quality_splits(dataset, run_split=None, *, policy=SPLIT_POLICY, campaign=None):
+    """Preserve run roles while retaining failed-quality LS in additional Test."""
+    campaign = campaign or dataset.get('campaign', DEFAULT_CAMPAIGN)
+    frame, roles, provenance = _assign_pu_coverage_splits(dataset['frame'], run_split,
+                                                        policy=policy, campaign=campaign)
+    result = dict(dataset, frame=frame, run_split=roles, split_policy=policy,
+                  campaign=campaign, pu_coverage=provenance,
+                  common_test_runs=provenance['common_test_runs'])
+    result.pop('validation_roles', None)
+    return result
+
+
+def select_mes(dataset, names):
+    """Choose model inputs after establishing the common cached LS and splits."""
+    names = list(names)
+    if not names or len(set(names)) != len(names) or any(name not in dataset['me_names'] for name in names):
+        raise ValueError('Expected unique Monitoring Elements present in the loaded dataset')
+    if names == dataset['me_names']:
+        return dataset
+    indices = [dataset['me_names'].index(name) for name in names]
+    result = dict(dataset)
+    result.pop('_shape_cache', None)
+    result.pop('_prefit_override', None)
+    result.pop('prefit_cache', None)
+    result.update(me_names=names, histograms=[dataset['histograms'][me] for me in indices],
+                  axes=[dataset['axes'][me] for me in indices],
+                  totals=dataset['totals'][:, indices], root_entries=dataset['root_entries'][:, indices],
+                  features=dataset['features'][:, np.ravel([[2*me, 2*me+1] for me in indices])])
+    if names == list(ME_SETS['6ME']):
+        result['me_set'] = '6ME'
+    return result
+
+
+def load_dataset(root=DIALS, *, split=True, years=None, prompt_reco=False, quality_split=False,
+                 campaign=DEFAULT_CAMPAIGN):
+    """Read cached Muon MEs and join native LS quality before run splitting.
+
+    Campaign conditions are evaluated on every original cached LS. Whole-run
+    eligibility is computed before zero-eta observations are excluded. No source
+    histograms or metadata are modified, and no network calls are made.
     """
+    if campaign not in CAMPAIGNS:
+        raise ValueError('Unknown quality campaign')
     root = DIALS if root is None else Path(root)
     runs = pd.DataFrame(cached_runs(root), columns=["dataset", "run_number"])
     if split or prompt_reco or quality_split:
@@ -216,17 +612,7 @@ def load_dataset(root=DIALS, *, split=True, years=None, prompt_reco=False, quali
         labels = load_run_labels(available_years) if available_years else pd.Series(dtype="object")
     runs["label"] = runs.run_number.map(labels).fillna("unknown")
     runs["era"] = runs.dataset.str.extract(r"Run(20\d\d[A-Z])")[0].fillna("unknown")
-    if split and not quality_split:
-        good = runs[runs.label.eq("good")]
-        try:
-            train, holdout = train_test_split(good, train_size=.70, random_state=SEED, stratify=good.era)
-            validation, test = train_test_split(holdout, train_size=.5, random_state=SEED, stratify=holdout.era)
-        except ValueError as error:
-            raise ValueError("Not enough RR-labelled Good runs for the run-separated split; collect more RR metadata") from error
-        run_split = {"train": set(train.run_number), "validation": set(validation.run_number),
-                     "test": set(test.run_number) | set(runs.loc[runs.label.ne("good"), "run_number"])}
-    else:
-        run_split = {"train": set(), "validation": set(), "test": set(runs.run_number)}
+    run_split = {'test': set(runs.run_number)}
     ready = [all((dials_folder(row.dataset, row.run_number, root=root) / f"{stem}.parquet").exists()
                  for stem in MODEL_MES) for row in runs.itertuples()]
     expected_runs = len(runs)
@@ -304,14 +690,31 @@ def load_dataset(root=DIALS, *, split=True, years=None, prompt_reco=False, quali
             print(f"Loaded {index}/{len(runs)} runs", flush=True)
     frame = pd.concat(frames, ignore_index=True)[IDS + ["era", "label", "split", "eta_entries"]]
     frame = frame.join(select(frame, intervals, root_entries[:, MODEL_MES.index(phi_me)]))
+    frame = frame.join(load_rr_muon(frame))
+    frame['label'] = frame.rr_label
+    components = load_rr_components(frame)
+    frame = frame.join(components[[name for name in components if name not in frame]])
+    frame['muon_json_pass'] = mask_pass(frame, load_muon_json(selected_years))
+    frame['golden_json_pass'] = mask_pass(frame, load_golden_json(selected_years))
+    frame['rr_muon_pass'] = frame.rr_muon_status.eq('GOOD')
+    frame['rr_dcs_pass'] = frame.rr_muon_status.eq('GOOD') & frame.dcs_pass
+    frame['rr_all_pass'] = rr_all_good(frame)
+    frame['golden_rr_all_pass'] = frame.golden_json_pass & frame.rr_all_pass
+    for name in CAMPAIGN_FLAGS.values():
+        if f'{name}_pass' in frame:
+            frame[f'{name}_run_pass'] = frame[f'{name}_pass'].groupby(frame.run_number).transform('all')
+    frame['label'] = np.select([frame.rr_label.eq('bad') | ~frame.dcs_pass, frame.rr_dcs_pass],
+                               ['bad', 'good'], default='unknown')
+    prefix = CAMPAIGN_FLAGS[campaign]
+    frame['campaign_pass'] = frame[f'{prefix}_pass']
+    frame['campaign_run_pass'] = frame[f'{prefix}_run_pass']
+    frame['quality_pass'] = frame.campaign_pass & frame.eta_entries.gt(0)
     dataset = {"frame": frame, "histograms": histograms, "totals": totals,
             "root_entries": root_entries, "axes": axes,
             "features": features, "me_names": list(MODEL_MES),
+            "campaign": campaign, "quality_sources": quality_sources(selected_years),
             "run_split": {name: sorted(int(run) for run in members & set(runs.run_number))
                           for name, members in run_split.items()}}
-    if quality_split:
-        dataset['frame'], dataset['run_split'] = assign_quality_splits(frame)
-        dataset['split_policy'] = SPLIT_POLICY
     positive_eta = dataset['frame'].eta_entries.gt(0).to_numpy()
     excluded = int((~positive_eta).sum())
     dataset['excluded_zero_eta_ls'] = excluded
@@ -322,43 +725,43 @@ def load_dataset(root=DIALS, *, split=True, years=None, prompt_reco=False, quali
         dataset['totals'] = totals[positive_eta]
         dataset['root_entries'] = root_entries[positive_eta]
         print(f'Excluded {excluded:,} LS with zero Global Muon eta ROOT entries', flush=True)
+    if split or quality_split:
+        dataset = apply_quality_splits(dataset, campaign=campaign)
     return dataset
 
 
-def validation_roles(frame, *, quality_split=False):
-    """Separate validation runs; only the legacy policy excludes special controls."""
-    selected = frame.split.eq('validation')
-    if not quality_split:
-        selected &= frame.label.eq('good')
-    runs = frame.loc[selected,
-                     ["run_number", "era"]].drop_duplicates()
-    monitoring, calibration = train_test_split(runs, test_size=.5, random_state=SEED, stratify=runs.era)
-    return {"monitor_runs": sorted(int(run) for run in monitoring.run_number if quality_split or run not in SPECIAL_RUNS),
-            "calibration_runs": sorted(int(run) for run in calibration.run_number if quality_split or run not in SPECIAL_RUNS)}
+def validation_roles(frame, *, quality_split=False, policy=None):
+    """Use the same complete Validation set for epoch checks and the threshold."""
+    runs = sorted(int(run) for run in frame.loc[frame.split.eq('validation'), 'run_number'].unique())
+    if not runs:
+        raise ValueError('Validation needs at least one physical run')
+    return dict(monitor_runs=runs, calibration_runs=runs.copy())
 
 
 def fingerprint(dataset):
-    """Identify actual counts, labels, splits and applicable quality metadata."""
-    years = sorted(dataset["frame"].dataset.str.extract(r"/Run(20\d\d)")[0].astype(int).unique())
-    if len(years) == 1:
-        digest = hashlib.sha256((DCS_DATA / f"{years[0]}.json").read_bytes())
-    else:
-        digest = hashlib.sha256()
+    """Identify native quality snapshots, run roles, grouping and actual model observations."""
+    frame = dataset['frame']
+    years = sorted(int(year) for year in frame.dataset.str.extract(r'/Run(20\d\d)')[0].astype(int).unique())
+    digest = hashlib.sha256()
+    digest.update(json.dumps(quality_sources(years), sort_keys=True).encode())
+    digest.update(json.dumps(dict(campaign=dataset.get('campaign'),
+        run_split=dataset.get('run_split'), split_policy=dataset.get('split_policy'),
+        grouping=dataset.get('ls_grouping'), me_names=dataset['me_names']), sort_keys=True).encode())
+    digest.update(json.dumps(dataset['pu_coverage'], sort_keys=True).encode())
+    columns = IDS + ['era', 'split', 'label', 'eta_entries']
+    columns += [name for name in frame if name.startswith('rr_') or name in
+        ('dcs_pass', 'muon_json_pass', 'golden_json_pass', 'rr_all_pass', 'campaign_pass', 'campaign_run_pass', 'quality_pass',
+         'common_test', 'test_group',
+         'ls_end', 'n_ls', 'recorded_lumi_pb')]
+    columns += ['run_role']
+    columns += [f'{prefix}_{suffix}' for prefix in CAMPAIGN_FLAGS.values()
+                for suffix in ('pass', 'run_pass') if f'{prefix}_{suffix}' in frame]
+    columns = list(dict.fromkeys(columns))
+    digest.update(frame[columns].to_csv(index=False).encode())
+    if dataset.get('ls_grouping'):
         for year in years:
-            digest.update(f"{year}:".encode())
-            digest.update((DCS_DATA / f"{year}.json").read_bytes())
-            digest.update(b"\0")
-    columns = IDS + ['split', 'label'] + [name for name in
-        ('rr_label', 'muon_certified', 'quality_pass', 'test_group') if name in dataset['frame']]
-    if dataset.get('ls_grouping'):
-        columns += ['ls_end', 'n_ls', 'eta_entries']
-    if 'recorded_lumi_pb' in dataset['frame']:
-        columns.append('recorded_lumi_pb')
-    digest.update(dataset['frame'][columns].to_csv(index=False).encode())
-    if dataset.get('ls_grouping'):
-        digest.update(json.dumps(dataset['ls_grouping'], sort_keys=True).encode())
-    if dataset.get('split_policy'):
-        digest.update(dataset['split_policy'].encode())
-    for hist in dataset["histograms"]:
+            path = Path('data/oms')/f'{year}.json'
+            digest.update(hashlib.sha256(path.read_bytes()).digest())
+    for hist in dataset['histograms']:
         digest.update(memoryview(np.ascontiguousarray(hist)))
     return digest.hexdigest()

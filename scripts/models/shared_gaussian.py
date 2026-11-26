@@ -2,10 +2,23 @@
 
 import hashlib
 import json
+from numbers import Integral
 
 import numpy as np
 
 from scripts.models.gaussian import SCALE_FLOOR_BINS, fit_reference
+
+
+def component_counts(components, n_mes):
+    """Accept the legacy common K or one fixed Gaussian count per ME."""
+    if isinstance(components, Integral) and not isinstance(components, bool):
+        counts = [int(components)]*n_mes
+    else:
+        counts = list(components)
+    if (len(counts) != n_mes or any(isinstance(k, bool) or not isinstance(k, Integral)
+                                  or k < 1 for k in counts)):
+        raise ValueError('Expected a positive Gaussian count for every ME')
+    return [int(k) for k in counts]
 
 
 def basis_fingerprint(basis):
@@ -38,7 +51,8 @@ def fit_basis(histograms, axes, train_mask, components=16, iterations=80,
     if train.dtype != bool or train.shape != (size,) or not train.any():
         raise ValueError('Expected nonempty boolean training selection')
     basis = []
-    for histogram, axis in zip(histograms, axes):
+    counts_per_me = component_counts(components, len(axes))
+    for histogram, axis, count in zip(histograms, axes, counts_per_me):
         histogram = np.asarray(histogram)
         if histogram.ndim != 2 or len(histogram) != size:
             raise ValueError('Expected aligned LS-by-bin histograms')
@@ -56,12 +70,12 @@ def fit_basis(histograms, axes, train_mask, components=16, iterations=80,
         if not observed:
             raise ValueError('An ME has no observed Good training histogram')
         reference = fit_reference(
-            pooled, axis, components, iterations=iterations,
+            pooled, axis, count, iterations=iterations,
             reference_iterations=reference_iterations,
             scale_floor_bins=scale_floor_bins)
         reference['training_ls'] = observed
         basis.append(reference)
-        print(f'Fixed reference {reference["stem"]}: {components} Gaussians', flush=True)
+        print(f'Fixed reference {reference["stem"]}: {count} Gaussians', flush=True)
     return basis
 
 

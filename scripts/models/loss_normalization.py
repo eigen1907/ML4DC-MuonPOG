@@ -86,6 +86,35 @@ def _deviance_batch(values, bins=None):
     return values.astype(np.float32, copy=False)
 
 
+def fit_whole_me_deviance_reference(deviance_batches, *, observed, quantile=.975):
+    """Freeze one scalar from summed raw deviance, without weighting any bin."""
+    if (not callable(deviance_batches) or isinstance(observed, bool)
+            or not isinstance(observed, (int, np.integer)) or observed < 1
+            or isinstance(quantile, bool) or not np.isfinite(quantile)
+            or not 0 < quantile < 1):
+        raise ValueError('Expected a batch factory, positive row count, and quantile in (0, 1)')
+    totals = np.empty(observed, dtype=np.float64)
+    bins, first = None, 0
+    for batch in deviance_batches():
+        batch = _deviance_batch(batch, bins)
+        bins = batch.shape[1]
+        last = first+len(batch)
+        if last > observed:
+            raise ValueError('Good-Train deviance factory changed its observation count')
+        totals[first:last] = batch.sum(1, dtype=np.float64)
+        first = last
+    if first != observed:
+        raise ValueError('Good-Train deviance factory changed its observation count')
+    raw_scale = float(np.quantile(totals, quantile))
+    scale = max(raw_scale, DEVIANCE_SCALE_FLOOR)
+    return dict(me_scale=scale, me_scale_raw=raw_scale,
+                me_floored=bool(raw_scale < DEVIANCE_SCALE_FLOOR),
+                observed=int(observed), native_bins=int(bins), quantile=float(quantile),
+                numerical_floor=DEVIANCE_SCALE_FLOOR,
+                reference='Frozen 03 Good Train whole-ME deviance',
+                estimator='whole_me_deviance_quantile')
+
+
 def fit_deviance_reference(deviance_batches, *, observed=None, quantile=.975,
                            floor_fraction=.01):
     """Freeze bin scales, then a ME scale, from one ME's Good-Train errors.
