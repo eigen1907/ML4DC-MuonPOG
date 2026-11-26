@@ -1,7 +1,7 @@
-"""Replay the fixed Good-run case study from saved 1 pb raw-deviance results.
+"""Plot campaign-Good Test scores with metadata and representative intervals.
 
-These examples were chosen after inspecting Test; they do not select training
-data or tune the model. RR component states are run totals, not per-LS verdicts.
+Point selection is exploratory: it does not fit models or tune thresholds.
+RR context is matched to each plotted LS interval, rather than its whole run.
 """
 
 import argparse
@@ -16,282 +16,565 @@ import numpy as np
 import pandas as pd
 import torch
 
-from scripts.models.config import MAIN_PREDICTIONS, OUT, RR_DATA
-from scripts.data.grouping import grouping_scope
-from scripts.models.core import load_checkpoint
-from scripts.models.free_gaussian import decode_free
-from scripts.models.histogram_statistics import deviance, deviance_bins
-from scripts.models.preprocessing import model_features
-from scripts.plotting.components import cached_prefit_rows, inference, load_histograms
-from scripts.plotting.scores import quality_labels, save
-from scripts.predict import predict_weights
+from scripts.models.config import MAIN_PREDICTIONS, OUT, PU_COVERAGE_SPLIT_POLICY, RR_DATA
+from scripts.models.core import load_checkpoint, score_terms
+from scripts.plotting.scores import (quality_labels, campaign_labels, save, inside_legend,
+                                     ls_axis, ls_coordinates, entries_plot_mask)
 
 
-# Fixed historical cases and controls; changing data selection is not automatic.
-CASE_ROWS = ((395729, 841), (395392, 1045), (393168, 145), (393168, 160),
-             (393168, 346), (391699, 1), (384382, 185), (384382, 200),
-             (403166, 550), (395098, 28), (395098, 32), (396222, 38), (396222, 42))
-OTHER_PEAKS = {391699: (1, 886), 395098: (28, 31), 396222: (38, 41), 384382: (194, 274)}
-STA_HITS = 'NumberOfValidRecHitsPerTrack_sta'
-GLB_HITS = 'NumberOfMeanRecHitsPerTrack_glb'
-PT = 'GlbMuon_Glb_pt'
+COMPONENTS = {'muon': 'muon-muon', 'rpc': 'rpc-rpc', 'gem': 'gem-gem', 'dt': 'dt-dt', 'csc': 'csc-csc',
+              'tracking': 'tracker-track', 'pixel': 'tracker-pixel', 'strip': 'tracker-strip',
+              'hlt': 'hlt-hlt', 'hlt_muons': 'hlt-muons', 'l1mu': 'l1t-l1tmu',
+              'l1calo': 'l1t-l1tcalo', 'ecal': 'ecal-ecal', 'hcal': 'hcal-hcal',
+              'egamma': 'egamma-egamma', 'jetmet': 'jetmet-jetmet', 'l1t': 'l1t-l1t', 'lumi': 'lumi-lumi',
+              'pps_timing56': 'ctpps-time56_box'}
+STATE_ORDER = ('GOOD', 'BAD', 'STANDBY', 'EXCLUDED', 'NOTSET', 'NO VALUE FOUND', 'EMPTY')
 
 
-def component_status(counts):
-    states = {name for name, count in counts.items() if count > 0 and name != 'EMPTY'}
-    return next(iter(states)).title() if len(states) == 1 else 'Mixed' if states else 'Unknown'
+def select_points(good, statuses=None, *, ls_quality=False):
+    """Keep RR-associated examples and a control alongside high-score cases."""
+    stats = good.groupby('run_number').agg(groups=('score', 'size'), median=('score', 'median'),
+                                         maximum=('score', 'max'), flagged=('flagged', 'sum'))
+    isolated = stats.loc[(stats.maximum > 3) & ((stats['median'] < 2)
+                         | (stats.maximum > 5*stats['median']) | (stats.groups < 3))]
+    selections = {}
+    for run in isolated.sort_values('maximum', ascending=False).head(8).index:
+        selections[int(good.loc[good.run_number.eq(run), 'score'].idxmax())] = 'Isolated maximum'
+    persistent = stats.loc[(stats.groups >= 10) & (stats['median'] > 2)]
+    for run, row in persistent.sort_values('median', ascending=False).iterrows():
+        selected = good.loc[good.run_number.eq(run)]
+        index = int((selected.score-row['median']).abs().idxmin())
+        selections.setdefault(index, 'Persistent band')
+    selected_runs = set(good.loc[list(selections), 'run_number'])
+    frequent = stats.loc[(stats.flagged > 0) & ~stats.index.isin(selected_runs)]
+    for run in frequent.sort_values('flagged', ascending=False).head(3).index:
+        selections[int(good.loc[good.run_number.eq(run), 'score'].idxmax())] = 'Frequent flags'
+    required = {}
+    if statuses is not None:
+        for component, status, limit in (('rpc', 'Bad', 1), ('rpc', 'Excluded', 1), ('rpc', 'Standby', 1),
+                                         ('gem', 'Excluded', 2), ('dt', 'Bad', 1)):
+            candidates = good.loc[good.flagged.fillna(False)
+                                  & statuses[component+'_status'].eq(status)]
+            runs = candidates.groupby('run_number').size().sort_values(ascending=False, kind='stable')
+            for run in runs.head(limit).index:
+                rows = candidates.loc[candidates.run_number.eq(run)]
+                index = int((rows.score-rows.score.median()).abs().idxmin())
+                reason = f'{component.upper()} {status} representative'
+                required[index] = required[index]+'; '+reason if index in required else reason
+    represented_runs = set(good.loc[list(required), 'run_number'])
+    frequent_indices = [index for index, reason in selections.items()
+                        if reason == 'Frequent flags' and good.loc[index, 'run_number'] not in represented_runs]
+    if frequent_indices:
+        index = max(frequent_indices, key=lambda index: stats.loc[good.loc[index, 'run_number'], 'flagged'])
+        required[index] = 'Frequent flags'
+    driver_names = good.driver_ME if 'driver_ME' in good else pd.Series('', index=good.index)
+    isolation = good.loc[good.flagged.fillna(False) & driver_names.str.endswith('relPFIso_R03')]
+    if len(isolation):
+        required[int(isolation.score.idxmax())] = 'Isolation representative'
+    if 'driver_contribution_percent' in good:
+        band = good.loc[good.flagged.fillna(False) & good.era.eq('2026C')]
+        if len(band):
+            band = band.loc[band.driver_ME.eq(band.driver_ME.mode().iloc[0])]
+            required[int((band.score-band.score.median()).abs().idxmin())] = '2026C representative'
+        if statuses is not None:
+            candidates = good.loc[good.flagged.fillna(False)
+                                  & statuses.hcal_status.str.contains('Bad')
+                                  & good.driver_ME.str.endswith('relPFIso_R03')]
+            if len(candidates):
+                run = candidates.groupby('run_number').size().idxmax()
+                rows = candidates.loc[candidates.run_number.eq(run)]
+                required[int((rows.score-rows.score.median()).abs().idxmin())] = 'HCAL Bad representative'
+    if 'common_test' in good:
+        qualified = good.campaign_pass if ls_quality else good.campaign_run_pass
+        controls = good.loc[good.common_test & qualified & ~good.flagged.fillna(False)]
+        if len(controls):
+            controls = controls.loc[controls.score.le(controls.score.median())]
+            required[int(controls.eta_entries.idxmax())] = 'Training-quality Good control'
+    if 'driver_ME' not in good:
+        for name, mask in (('2026C', good.era.eq('2026C')), ('PU < 10', good.pileup.lt(10)),
+                           ('High NLL', good.signed_delta_nll.gt(0)),
+                           ('Low NLL', good.signed_delta_nll.lt(0))):
+            rows = good.loc[mask & good.flagged.fillna(False)]
+            if len(rows):
+                required[int(rows.score.idxmax())] = f'{name} representative'
+    # Cover the common branches as well as threshold exceedances.
+    for driver in driver_names.loc[driver_names.ne('')].value_counts().head(3).index:
+        rows = good.loc[driver_names.eq(driver)]
+        flagged = rows.loc[rows.flagged.fillna(False)]
+        if len(flagged):
+            run = flagged.groupby('run_number').size().idxmax()
+            band = flagged.loc[flagged.run_number.eq(run)]
+            required[int((band.score-band.score.median()).abs().idxmin())] = 'Driver-band representative'
+        controls = rows.loc[~rows.flagged.fillna(False) & rows.eta_entries.ge(rows.eta_entries.median())]
+        if len(controls):
+            required[int((controls.score-controls.score.median()).abs().idxmin())] = 'Below-threshold driver band'
+    dense = good.loc[good.eta_entries.ge(good.eta_entries.median()) & good.score.gt(0)]
+    if len(dense):
+        counts, edges = np.histogram(np.log10(dense.score), bins=30)
+        peaks = [i for i in range(1, len(counts)-1)
+                 if counts[i] >= counts[i-1] and counts[i] > counts[i+1]]
+        for i in sorted(peaks, key=lambda i: counts[i], reverse=True)[:3]:
+            center = (edges[i]+edges[i+1])/2
+            required[int((np.log10(dense.score)-center).abs().idxmin())] = 'Dense Good band'
+    if not selections and not required:
+        raise ValueError('No high-scoring Test Good cases are available')
+    remaining = good.loc[[index for index in selections if index not in required]].sort_values(
+        'score', ascending=False).head(max(0, 24-len(required)))
+    selections.update(required)
+    selected = good.loc[list(required)+remaining.index.tolist()].sort_values('score', ascending=False).copy()
+    selected['selection_reason'] = [selections[int(index)] for index in selected.index]
+    selected['point_id'] = [f'P{index:02d}' for index in range(1, len(selected)+1)]
+    return selected
 
 
-def run_status(good):
-    """Keep the RR counts so Mixed is never mistaken for an LS-level state."""
+def rr_context(good, selected, *, components=None, allow_missing=False):
+    """Count exact inclusive LS overlaps; preserve text on selected points."""
     registry = {}
     for year in sorted(good.era.str[:4].unique()):
         for row in json.loads((RR_DATA/f'{year}.json').read_text())['runs']:
-            key = (year, int(row['run_number']))
-            if key in registry:
-                raise ValueError('Multiple cached RR records for one run')
-            registry[key] = row
+            run = int(row['run_number'])
+            if run in registry:
+                raise ValueError('Multiple RR records for one physical run')
+            registry[run] = row
+    labels = pd.DataFrame(index=good.index)
+    counts_table, texts = [], []
+    point_ids = selected.point_id.to_dict()
+    for name, key in (COMPONENTS if components is None else components).items():
+        values = {}
+        for run, groups in good.groupby('run_number', sort=False):
+            record = registry.get(int(run), {})
+            ranges = ([] if record.get('deleted') or record.get('rr_dataset') == 'online' else
+                      record.get('components', {}).get(key, []))
+            for row in groups[['ls_number', 'ls_end', 'n_ls']].itertuples():
+                index = row.Index
+                counts = {}
+                for interval in ranges:
+                    first, last = max(int(row.ls_number), interval['start']), min(int(row.ls_end), interval['end'])
+                    if first > last:
+                        continue
+                    status, number = interval['status'], last-first+1
+                    counts[status] = counts.get(status, 0)+number
+                    if index in point_ids:
+                        texts.append(dict(point_id=point_ids[index], run_number=int(run),
+                            ls_number=int(row.ls_number), ls_end=int(row.ls_end), component=key,
+                            overlap_start=first, overlap_end=last, overlap_ls=number,
+                            status=status, comment=interval['comment'], cause=interval['cause']))
+                missing = int(row.n_ls)-sum(counts.values())
+                if missing:
+                    if not allow_missing or missing < 0:
+                        raise ValueError(f'RR LS coverage mismatch for {run}/{row.ls_number}, {key}')
+                    counts['MISSING'] = missing
+                ordered = sorted(counts, key=lambda state: STATE_ORDER.index(state)
+                                 if state in STATE_ORDER else len(STATE_ORDER))
+                values[index] = ' + '.join(state.title() for state in ordered)
+        labels[name+'_status'] = pd.Series(values)
+        for status, indices in labels.groupby(name+'_status').groups.items():
+            rows = good.loc[indices]
+            flagged = rows.flagged.fillna(False).astype(bool)
+            counts_table.append(dict(component=key, status=status, groups=len(rows),
+                flagged_groups=int(flagged.sum()), flag_fraction=float(flagged.mean()),
+                original_ls=int(rows.n_ls.sum()), flagged_original_ls=int(rows.loc[flagged, 'n_ls'].sum())))
+    return labels, pd.DataFrame(counts_table), pd.DataFrame(texts)
+
+
+def oms_context(selected):
+    """Summarize only the physical LS inside each selected observation."""
+    tables = {}
+    for year in sorted(selected.era.str[:4].unique()):
+        raw = json.loads((Path('data/oms')/f'{year}.json').read_text())
+        table = pd.DataFrame(raw['lumisections'])
+        if table.duplicated(['run_number', 'lumisection_number']).any():
+            raise ValueError('Duplicate OMS run/LS records')
+        tables[year] = table.set_index(['run_number', 'lumisection_number'])
     records = []
-    for (era, run), group in good.groupby(['era', 'run_number'], sort=True):
-        row = registry.get((era[:4], int(run)), {})
-        record = dict(run_number=int(run), era=era, rr_dataset=row.get('rr_dataset', ''),
-                      observations=len(group), original_ls=int(group.n_ls.sum()),
-                      median_score=float(group.score.median()), flagged=int(group.flagged.sum()))
-        for component in ('muon', 'dt', 'csc', 'rpc', 'gem'):
-            counts = row.get('components', {}).get(component, {})
-            record[component] = '; '.join(f'{key} {value}' for key, value in counts.items()
-                                          if value > 0 and key != 'EMPTY') or 'Unknown'
-            record[component+'_status'] = component_status(counts)
-        records.append(record)
+    for _, row in selected.iterrows():
+        keys = pd.MultiIndex.from_product([[int(row.run_number)], range(int(row.ls_number), int(row.ls_end)+1)])
+        rows = tables[row.era[:4]].reindex(keys)
+        recorded = rows.recorded_lumi_per_lumisection.to_numpy(float)
+        delivered = rows.delivered_lumi_per_lumisection.to_numpy(float)
+        pu = rows.pileup.to_numpy(float)
+        if len(rows) != int(row.n_ls) or not np.isfinite(recorded).all() or (recorded < 0).any():
+            raise ValueError('Missing OMS LS or invalid recorded luminosity in selected group')
+        np.testing.assert_allclose(recorded.sum(), row.recorded_lumi_pb, rtol=1e-10, atol=1e-12)
+        finite = np.isfinite(pu)
+        valid_weight = recorded[finite].sum()
+        records.append(dict(point_id=row.point_id,
+            pileup_recorded_weighted=float(pu[finite]@recorded[finite]/valid_weight) if valid_weight else np.nan,
+            pileup_min=float(pu[finite].min()) if finite.any() else np.nan,
+            pileup_median=float(np.median(pu[finite])) if finite.any() else np.nan,
+            pileup_max=float(pu[finite].max()) if finite.any() else np.nan,
+            delivered_lumi_pb=float(delivered.sum()),
+            recorded_fraction=float(recorded.sum()/delivered.sum()) if delivered.sum() > 0 else np.nan,
+            beams_stable_all=bool(rows.beams_stable.fillna(False).eq(True).all()),
+            cms_active_all=bool(rows.cms_active.fillna(False).eq(True).all()),
+            first_time=rows.start_time.iloc[0], last_time=rows.end_time.iloc[-1]))
     return pd.DataFrame(records)
 
 
-def scatter_axes():
-    fig, ax = plt.subplots(figsize=(14, 8.5), layout='constrained')
-    ax.set(xscale='log', yscale='log', xlabel='Entries', ylabel='Score', ylim=(.03, 10))
-    ax.set_xticks([20000, 50000, 100000, 200000, 500000],
-                  labels=['20,000', '50,000', '100,000', '200,000', '500,000'])
-    ax.xaxis.set_minor_formatter(NullFormatter())
+
+DISPLAY_NAMES = {'muon': 'Muon', 'rpc': 'RPC', 'gem': 'GEM', 'dt': 'DT', 'csc': 'CSC',
+                 'tracking': 'Tracking', 'pixel': 'Pixel', 'strip': 'Strip',
+                 'hlt': 'HLT', 'hlt_muons': 'HLT Muon', 'l1mu': 'L1 Muon', 'l1t': 'L1T',
+                 'lumi': 'Lumi', 'ecal': 'ECAL', 'hcal': 'HCAL', 'egamma': 'EGamma',
+                 'jetmet': 'JetMET'}
+RR_SUMMARY_GROUPS = {
+    'muon_reco': ('Muon Reco Fail', ('muon',), '#6b6b00'),
+    'egamma': ('EGamma Fail', ('egamma',), '#e7298a'),
+    'jetmet': ('JetMET Fail', ('jetmet',), '#00bfc4'),
+    'muon_detector': ('Muon Detector Fail', ('csc', 'dt', 'gem', 'rpc'), '#d62728'),
+    'tracker': ('Tracker Fail', ('pixel', 'strip', 'tracking'), '#0072b2'),
+    'trigger': ('Trigger Fail', ('l1mu', 'hlt_muons', 'l1t', 'hlt'), '#e69f00'),
+    'calorimeter': ('Calorimeter Fail', ('ecal', 'hcal'), '#222222'),
+    'lumi': ('Lumi Fail', ('lumi',), '#8c564b'),
+}
+
+
+def scatter_axes(scores, *, sample='Test Good', grouped=True, axis_frame=None):
+    fig, ax = plt.subplots(figsize=(14, 9), layout='constrained')
+    positive = np.r_[np.asarray(scores)[np.asarray(scores) > 0], 1.]
+    ax.set(yscale='log', ylabel='Score',
+           ylim=(min(.03, positive.min()/1.3), max(1.3, positive.max()*1.3)))
+    if axis_frame is None:
+        ax.set(xscale='log', xlabel='Entries')
+        ax.xaxis.set_minor_formatter(NullFormatter())
+    else:
+        ls_axis(ax, axis_frame)
     ax.axhline(1, color='black', linestyle='--')
-    hep.cms.label(ax=ax, text='Work in Progress', data=True, com=None, rlabel='2024–2026 Test Good')
+    hep.cms.label(ax=ax, text='Work in Progress', data=True, com=None,
+                  rlabel=f'2024–2026 {sample}' + (' (Grouped LS)' if grouped else ''))
     return fig, ax
 
 
-def overview(good, statuses, folder):
-    selected = pd.Series(False, index=good.index)
-    for run, (first, last) in OTHER_PEAKS.items():
-        selected |= good.run_number.eq(run) & good.ls_number.ge(first) & good.ls_end.le(last)
-    parts = [(~good.run_number.isin([395729, 393168]) & ~good.era.eq('2026C') & ~selected,
-              'Other Good', '#aaaaaa', 8),
-             (selected, 'Selected cases', '#b2182b', 24),
-             (good.run_number.eq(395729), '395729 (2025D)', '#dd7417', 15),
-             (good.run_number.eq(393168), '393168 (2025C)', '#2275b5', 15),
-             (good.era.eq('2026C'), '2026C', '#8b54a2', 15)]
-    if not np.all(np.stack([mask.to_numpy() for mask, *_ in parts]).sum(0) == 1):
-        raise ValueError('Study overview categories must cover Test Good exactly once')
-    fig, ax = scatter_axes()
-    for mask, label, color, size in parts:
-        rows = good.loc[mask]
-        ax.scatter(rows.eta_entries, rows.score, s=size, color=color, alpha=.85,
-                   linewidths=0, rasterized=True, label=label)
-    ax.legend(loc='upper left')
-    save(fig, folder/'overview.png')
-    colors = {'Good': '#27844c', 'Bad': '#c93232', 'Mixed': '#dca526',
-              'Standby': '#dca526', 'Unknown': '#aaaaaa', 'Notset': '#aaaaaa'}
-    for component in ('rpc', 'gem'):
-        labels = good.run_number.map(statuses.set_index('run_number')[component+'_status'])
-        fig, ax = scatter_axes()
-        for status in ('Good', 'Bad', 'Mixed', 'Standby', 'Notset', 'Unknown'):
-            rows = good.loc[labels.eq(status)]
-            if len(rows):
-                ax.scatter(rows.eta_entries, rows.score, s=12, color=colors[status], alpha=.85,
-                           linewidths=0, rasterized=True, label=f'{component.upper()} {status}')
-        ax.legend(loc='upper left', markerscale=1.5)
-        save(fig, folder/f'{component}_status.png')
+def context_plot(good, masks, folder, name, *, grouped, axis_frame):
+    """The same campaign-Good masks on entries and the Test LS timeline.
+
+    Summary masks may overlap. Individual status plots retain exact RR states.
+    """
+    for timeline in (False, True):
+        visible = pd.Series(True, index=good.index) if timeline else entries_plot_mask(good)
+        fig, ax = scatter_axes(good.loc[visible, 'score'], grouped=grouped,
+                              axis_frame=axis_frame if timeline else None)
+        x = ls_coordinates(axis_frame).reindex(good.index) if timeline else good.eta_entries
+        for label, mask, color in masks:
+            rows = good.loc[mask & visible]
+            if rows.empty:
+                continue
+            ax.scatter(x.loc[rows.index], rows.score, s=10, alpha=.85, linewidths=0,
+                       color=color, rasterized=True, label=label)
+        inside_legend(ax, ncol=4)
+        destination = folder/('score_over_ls_status' if timeline else 'score_over_entries_status')
+        path = folder/(destination.name+'.png') if name == 'summary_all' else destination/(name+'.png')
+        save(fig, path)
 
 
-def example_arrays(dataset, fitted, predicted, run, ls, me):
-    rows = np.flatnonzero(dataset['frame'].run_number.eq(run) & dataset['frame'].ls_number.eq(ls))
-    if len(rows) != 1:
-        raise ValueError(f'Expected exactly one saved Good example: {run}/{ls}')
-    index = rows[0]
-    counts = dataset['histograms'][me][index]
-    edges = np.asarray(dataset['axes'][me]['edges'])
-    return (dataset['frame'].iloc[index], edges, counts/counts.sum(), fitted[me][index],
-            predicted[me][index], deviance_bins(counts, predicted[me][index]))
+def scatter(good, labels, folder, name, *, grouped=True, axis_frame=None):
+    colors = {'Good': '#27844c', 'Bad': '#c93232', 'Standby': '#dca526',
+              'Good + Standby': '#dca526', 'Good + Bad': '#9a6324',
+              'Excluded': '#0072b2', 'Notset': '#7b2cbf', 'No Value Found': '#d336a6',
+              'Missing': '#00a6a6', 'Empty': '#e66101'}
+    states = sorted(labels.unique(), key=lambda state: (state != 'Good', 'Bad' in state, state))
+    masks = [(f'{DISPLAY_NAMES[name]} {state}', labels.eq(state),
+              colors.get(state, '#9467bd')) for state in states]
+    context_plot(good, masks, folder, 'status_'+name, grouped=grouped, axis_frame=axis_frame)
 
 
-def example_plots(good, dataset, fitted, predicted, folder):
-    me = {suffix: next(i for i, name in enumerate(dataset['me_names']) if name.endswith(suffix))
-          for suffix in (STA_HITS, GLB_HITS, PT)}
+def training_conditions(campaign, good, statuses):
+    """Read the actual campaign requirements; no new quality selection is applied."""
+    from scripts.data.dials import RR_ALL_COMPONENTS
 
-    def arrays(run, ls, suffix=STA_HITS):
-        return example_arrays(dataset, fitted, predicted, run, ls, me[suffix])
-
-    fig, (ax, dx) = plt.subplots(2, 1, figsize=(13, 10), sharex=True,
-                                gridspec_kw={'height_ratios': (3, 1)}, layout='constrained')
-    for run, ls, color in ((395729, 841, '#d55e00'), (395392, 1045, '#0072b2')):
-        row, edges, actual, _, prediction, terms = arrays(run, ls)
-        ax.stairs(actual, edges, color=color, linewidth=1.8, label=f'ME input: {run}')
-        ax.stairs(prediction, edges, color=color, linewidth=1.8, linestyle='--', label=f'Predict: {run}')
-        dx.stairs(terms, edges, color=color, linewidth=1.6)
-    ax.set(ylabel='Bin fraction', xlim=(0, 60))
-    ax.text(.025, .95, 'StaMuon Hits', transform=ax.transAxes, va='top')
-    ax.text(.025, .84, '395729: LS 841–843\n395392: LS 1045–1047', transform=ax.transAxes, va='top')
-    ax.legend(loc='upper right')
-    dx.set(xlabel='Hits / track', ylabel='Deviance')
-    hep.cms.label(ax=ax, text='Work in Progress', data=True, com=None, rlabel='2025D, Good')
-    save(fig, folder/'395729_sta_hits.png')
-
-    # Same-run transitions: native inputs above and the unchanged saved score below.
-    for run, suffix, selections, xlim, ylim, name in (
-            (393168, STA_HITS, (145, 160, 346), (0, 60), None, '393168_sta_hits.png'),
-            (384382, PT, (185, 200), (2, 80), (0, .1), '384382_pt.png')):
-        fig, (ax, tx) = plt.subplots(2, 1, figsize=(13, 10),
-                                    gridspec_kw={'height_ratios': (2.5, 1)}, layout='constrained')
-        for ls, color in zip(selections, ('#0072b2', '#d55e00', '#009e73')):
-            row, edges, actual, _, prediction, _ = arrays(run, ls, suffix)
-            label = f'LS {ls}–{int(row.ls_end)}'
-            ax.stairs(actual, edges, color=color, linewidth=1.8, label='ME input: '+label)
-            if suffix == PT:
-                ax.stairs(prediction, edges, color=color, linewidth=1.8, linestyle='--', label='Predict: '+label)
-        ax.set(xlabel='Hits / track' if suffix == STA_HITS else r'Muon $p_T$ [GeV]',
-               ylabel='Bin fraction', xlim=xlim)
-        if ylim is not None:
-            ax.set_ylim(ylim)
-        ax.text(.025, .95, 'StaMuon Hits' if suffix == STA_HITS else 'Global Muon', transform=ax.transAxes, va='top')
-        ax.legend(loc='upper right')
-        rows = good.loc[good.run_number.eq(run)]
-        tx.scatter((rows.ls_number+rows.ls_end)/2, rows.score, s=25, color='#0072b2')
-        tx.set(xlabel='Lumisection', ylabel='Score', ylim=(0, 1.15) if suffix == STA_HITS else (0, .2))
-        if suffix == STA_HITS:
-            tx.axhline(1, color='black', linestyle='--')
-        hep.cms.label(ax=ax, text='Work in Progress', data=True, com=None, rlabel=f'Run {run}, {rows.era.iloc[0]}, Good')
-        save(fig, folder/name)
-
-    for run, ls, xlim, name in ((391699, 1, (0, 60), '391699_sta_hits.png'),
-                                (403166, 550, (0, 8), '2026C_sta_hits.png')):
-        row, edges, actual, fit, prediction, terms = arrays(run, ls)
-        fig, (ax, dx) = plt.subplots(2, 1, figsize=(13, 10), sharex=True,
-                                    gridspec_kw={'height_ratios': (3, 1)}, layout='constrained')
-        for values, color, label, style in ((actual, 'black', 'ME input', '-'),
-                (fit, '#0072b2', 'Prefit', '--'), (prediction, '#d55e00', 'Predict', '-')):
-            ax.stairs(values, edges, color=color, linewidth=1.8, linestyle=style, label=label)
-        ax.set(ylabel='Bin fraction', xlim=xlim)
-        ax.text(.025, .95, 'StaMuon Hits', transform=ax.transAxes, va='top')
-        ax.legend(loc='upper right')
-        dx.stairs(terms, edges, color='#9467bd', linewidth=1.8)
-        dx.set(xlabel='Hits / track', ylabel='Deviance')
-        hep.cms.label(ax=ax, text='Work in Progress', data=True, com=None,
-                      rlabel=f'Run {run}, LS {ls}–{int(row.ls_end)}, {row.era}')
-        save(fig, folder/name)
-
-    fig, axes = plt.subplots(2, 1, figsize=(13, 13), sharex=True, layout='constrained')
-    for ax, run, first, following in ((axes[0], 395098, 28, 32), (axes[1], 396222, 38, 42)):
-        row, edges, actual, _, prediction, _ = arrays(run, first)
-        next_prediction = arrays(run, following)[4]
-        for values, color, label, style in ((actual, 'black', f'ME input: LS {first}–{int(row.ls_end)}', '-'),
-                (prediction, '#d55e00', 'Predict: first group', '-'),
-                (next_prediction, '#0072b2', 'Predict: next group', '--')):
-            ax.stairs(values, edges, color=color, linewidth=1.8, linestyle=style, label=label)
-        ax.set(ylabel='Bin fraction', xlim=(1, 10), ylim=(0, .04))
-        ax.text(.025, .95, 'StaMuon Hits', transform=ax.transAxes, va='top')
-        ax.legend(loc='upper right')
-        hep.cms.label(ax=ax, text='Work in Progress', data=True, com=None, rlabel=f'Run {run}, Good')
-    axes[-1].set_xlabel('Hits / track')
-    save(fig, folder/'startup_sta_hits.png')
+    rr_keys = RR_ALL_COMPONENTS if campaign == '03_json_golden_rr_all' else ('muon-muon',)
+    aliases = {key: name for name, key in COMPONENTS.items()}
+    requirements = [(f'{DISPLAY_NAMES[aliases[key]]} Fail',
+                     statuses[aliases[key]+'_status'].eq('Good')) for key in rr_keys]
+    if campaign == '02_json_dcs_rr_muon':
+        requirements.insert(0, ('DCS JSON Fail', good.dcs_pass))
+        label = 'RR Muon Good + DCS JSON Pass'
+    elif campaign == '03_json_golden_rr_all':
+        requirements.insert(0, ('Golden JSON Fail', good.golden_json_pass))
+        label = 'Golden JSON Pass + RR all Good'
+    else:
+        label = 'RR Muon Good'
+    return requirements, label
 
 
-def example_summary(dataset, fitted, predicted, threshold):
+def training_good_view(good, statuses, folder, tables, *, grouped, axis_frame, campaign, ls_quality):
+    qualified = good.campaign_pass if ls_quality else good.campaign_run_pass
+    requirements, label = training_conditions(campaign, good, statuses)
+    if ls_quality:
+        np.testing.assert_array_equal(qualified, np.logical_and.reduce(
+            [passed.to_numpy(bool) for _, passed in requirements]))
+    masks = [('Others', ~qualified, '#aaaaaa'),
+             (f'Training Good:\n{label}', qualified, '#27844c')]
+    context_plot(good, masks, folder, 'summary_training_good', grouped=grouped, axis_frame=axis_frame)
+    conditions = '; '.join(name.removesuffix(' Fail')+(' Pass' if 'JSON' in name else ' Good')
+                           for name, _ in requirements)
+    records = [dict(category=name.replace('\n', ' '), observations=int(mask.sum()),
+                    flagged=int(good.loc[mask, 'flagged'].sum()),
+                    conditions=conditions if name.startswith('Training Good') else 'Fails a training requirement')
+               for name, mask, _ in masks]
+    pd.DataFrame(records).to_csv(tables/'training_good_summary.csv', index=False)
+
+
+def summary_groups(statuses):
+    """Group failures of the 17 required RR items; exclude JSON and PU criteria."""
+    groups = {}
+    for key, (label, components, color) in RR_SUMMARY_GROUPS.items():
+        failed = statuses[[name+'_status' for name in components]].ne('Good').any(axis=1)
+        groups[key] = (label, failed, color)
+    return groups
+
+
+def context_views(good, statuses, pileup, folder, tables, *, grouped, axis_frame, campaign, ls_quality):
+    """Show group failures together and separately, without assigning unique causes."""
+    groups = summary_groups(statuses)
+    summaries = {key: [('Others', ~mask, '#aaaaaa'), (label, mask, color)]
+                 for key, (label, mask, color) in groups.items()}
+    # PU is drawn first; RR failures and Muon reconstruction remain visible on top.
+    order = ('calorimeter', 'lumi', 'tracker', 'egamma', 'jetmet',
+             'trigger', 'muon_detector', 'muon_reco')
+    highlighted = [('PU < 10 or > 70', pileup.lt(10) | pileup.gt(70), '#7b2cbf')]
+    if pileup.isna().any():
+        highlighted.append(('PU unavailable', pileup.isna(), '#00a6a6'))
+    highlighted.extend(groups[key] for key in order)
+    any_failed = np.logical_or.reduce([mask.to_numpy(bool) for _, mask, _ in highlighted])
+    summaries['all'] = [('Other Good', ~any_failed, '#228833')]+highlighted
+    # The masks are independent: cached certification snapshots need not be nested.
+    summaries['json'] = [
+        ('Others', good.dcs_pass & good.muon_json_pass & good.golden_json_pass, '#aaaaaa'),
+        ('Golden JSON Fail', ~good.golden_json_pass, '#0072b2'),
+        ('Muon JSON Fail', ~good.muon_json_pass, '#e69f00'),
+        ('DCS JSON Fail', ~good.dcs_pass, '#8056b3')]
+    summaries['pileup'] = [
+        ('10 ≤ PU ≤ 70', pileup.between(10, 70), '#aaaaaa'),
+        ('2026C, PU < 10', good.era.eq('2026C') & pileup.lt(10), '#7b2cbf'),
+        ('PU < 10 (other periods)', good.era.ne('2026C') & pileup.lt(10), '#56b4e9'),
+        ('PU > 70', pileup.gt(70), '#d89037'),
+        ('PU unavailable', pileup.isna(), '#00a6a6')]
     records = []
-    for i, row in dataset['frame'].iterrows():
-        for me, (stem, axis, histograms) in enumerate(zip(dataset['me_names'], dataset['axes'], dataset['histograms'])):
-            counts = histograms[i]
-            n = int(counts.sum())
-            actual, fit, prediction = counts/n, fitted[me][i], predicted[me][i]
-            centers = (np.asarray(axis['edges'])[:-1]+axis['edges'][1:])/2
-            d = float(deviance(counts, prediction))
-            records.append(dict(dataset=row.dataset, run_number=int(row.run_number), ls_number=int(row.ls_number),
-                ls_end=int(row.ls_end), n_ls=int(row.n_ls), era=row.era, ME=stem, native_count=n,
-                eta_entries=int(row.eta_entries), score_over_threshold=row.anomaly_score/threshold,
-                deviance=d, deviance_per_count=d/n, input_mean=float(actual@centers),
-                predict_mean=float(prediction@centers), prefit_mean=float(fit@centers),
-                input_std=float(np.sqrt(actual@(centers-actual@centers)**2)),
-                predict_std=float(np.sqrt(prediction@(centers-prediction@centers)**2)),
-                input_predict_TV=float(abs(actual-prediction).sum()/2),
-                input_prefit_TV=float(abs(actual-fit).sum()/2), input_prefit_deviance=float(deviance(counts, fit))))
-    return pd.DataFrame(records)
+    for category, masks in summaries.items():
+        context_plot(good, masks, folder, 'summary_'+category, grouped=grouped, axis_frame=axis_frame)
+        for name, mask, _ in masks:
+            rows = good.loc[mask]
+            records.append(dict(summary=category, category=name, observations=len(rows),
+                original_ls=int(rows.n_ls.sum()), flagged=int(rows.flagged.sum())))
+    pd.DataFrame(records).to_csv(tables/'summary_counts.csv', index=False)
+    training_good_view(good, statuses, folder, tables, grouped=grouped, axis_frame=axis_frame,
+                       campaign=campaign, ls_quality=ls_quality)
 
 
-def startup_sensitivity(spec, saved, dataset):
-    """Change context only; keep the first group's observed Standalone target fixed."""
-    features, mask, owners, _ = model_features(dataset, spec, saved['settings'], basis=saved['basis'])
-    target = next(i for i, name in enumerate(saved['me_names']) if name.endswith(STA_HITS))
-    context = next(i for i, name in enumerate(saved['me_names']) if name.endswith(GLB_HITS))
-    rows = []
-    for run in (395098, 396222):
-        first, following = np.flatnonzero(dataset['frame'].run_number.eq(run))
-        changed, changed_mask = features[first].copy(), mask[first].copy()
-        columns = np.asarray(owners) == context
-        changed[columns], changed_mask[columns] = features[following, columns], mask[following, columns]
-        inputs = np.stack((features[first], features[following], changed))
-        masks = np.stack((mask[first], mask[following], changed_mask))
-        decoded = predict_weights(spec, saved, inputs, masks)
-        probability = decode_free(decoded, saved['basis'], saved['settings']['max_scale'])[target]
-        counts = np.repeat(dataset['histograms'][target][first:first+1], len(inputs), axis=0)
-        bin_two = np.searchsorted(saved['axes'][target]['edges'], 2, side='right')-1
-        for label, value, q in zip(('original', 'all_next', 'global_hits_next'), deviance(counts, probability), probability):
-            rows.append(dict(run_number=run, fixed_target_ls=int(dataset['frame'].iloc[first].ls_number),
-                             context=label, deviance=float(value),
-                             observed_two_hit_fraction=float(counts[0, bin_two]/counts[0].sum()),
-                             predicted_two_hit_fraction=float(q[bin_two])))
-    return pd.DataFrame(rows)
+def contribution_tables(good, saved, tables):
+    """For mean scoring the observed-ME terms add exactly to each plotted score."""
+    names = saved['me_names']
+    terms = good[[f'term_{me}' for me in range(len(names))]].to_numpy(float)
+    available = np.isfinite(terms)
+    contributions = np.where(available, terms, 0)/available.sum(1)[:, None]/saved['threshold']
+    np.testing.assert_allclose(contributions.sum(1), good.score, rtol=1e-12, atol=1e-12)
+    fractions = np.divide(contributions, good.score.to_numpy()[:, None],
+                          out=np.zeros_like(contributions), where=good.score.to_numpy()[:, None] > 0)
+    records = []
+    for sample, mask in (('All Test Good', np.ones(len(good), dtype=bool)),
+                         ('Flagged Test Good', good.flagged.fillna(False).to_numpy(bool))):
+        for me, name in enumerate(names):
+            total = contributions[mask].sum()
+            records.append(dict(sample=sample, ME=name, groups=int(mask.sum()),
+                dominant_groups=int((good.driver_me_index.to_numpy()[mask] == me).sum()),
+                score_contribution_percent=float(100*contributions[mask, me].sum()/total) if total else np.nan,
+                mean_group_contribution_percent=float(100*fractions[mask, me].mean()) if mask.any() else np.nan))
+    pd.DataFrame(records).to_csv(tables/'me_contributions.csv', index=False)
+    run_records = []
+    for run, indices in good.groupby('run_number').indices.items():
+        rows, values = good.iloc[indices], contributions[indices]
+        totals = values.sum(0)
+        driver = int(totals.argmax())
+        run_records.append(dict(run_number=int(run), era=rows.era.iloc[0], groups=len(rows),
+            original_ls=int(rows.n_ls.sum()), flagged_groups=int(rows.flagged.fillna(False).sum()),
+            flag_fraction=float(rows.flagged.fillna(False).mean()), median_score=float(rows.score.median()),
+            maximum_score=float(rows.score.max()), driver_ME=names[driver],
+            driver_contribution_percent=float(100*totals[driver]/totals.sum()) if totals.sum() else np.nan))
+    pd.DataFrame(run_records).sort_values(['flagged_groups', 'maximum_score'], ascending=False).to_csv(
+        tables/'run_summary.csv', index=False)
+
+
+def max_driver_tables(good, saved, tables):
+    """Summarize max-score drivers without treating the terms as additive shares."""
+    records = []
+    for sample, mask in (('All Test Good', np.ones(len(good), dtype=bool)),
+                         ('Flagged Test Good', good.flagged.fillna(False).to_numpy(bool))):
+        rows = good.loc[mask]
+        for me, name in enumerate(saved['me_names']):
+            driver = rows.driver_me_index.eq(me)
+            records.append(dict(sample=sample, ME=name, observations=len(rows),
+                driver_observations=int(driver.sum()),
+                driver_fraction=float(driver.mean()) if len(rows) else np.nan,
+                median_ME_score=float(rows[f'term_{me}'].median()/saved['threshold']),
+                median_driver_score=float(rows.loc[driver, 'score'].median())))
+    pd.DataFrame(records).to_csv(tables/'me_drivers.csv', index=False)
+    runs = []
+    for run, rows in good.groupby('run_number'):
+        driver = rows.driver_ME.value_counts().index[0]
+        runs.append(dict(run_number=int(run), era=rows.era.iloc[0], observations=len(rows),
+            original_ls=int(rows.n_ls.sum()), flagged_observations=int(rows.flagged.fillna(False).sum()),
+            flag_fraction=float(rows.flagged.fillna(False).mean()), median_score=float(rows.score.median()),
+            maximum_score=float(rows.score.max()), driver_ME=driver,
+            driver_fraction=float(rows.driver_ME.eq(driver).mean()),
+            median_runner_up_ratio=float(rows.runner_up_ratio_to_driver.median())))
+    pd.DataFrame(runs).sort_values(['flagged_observations', 'maximum_score'], ascending=False).to_csv(
+        tables/'run_summary.csv', index=False)
+
+
+def context_study(source, good, *, grouped, ls_quality, axis_frame, campaign, threshold):
+    """Plot only finite Test scores passing this campaign's Good conditions."""
+    plotted = axis_frame.loc[campaign_labels(axis_frame, campaign).eq('Good')
+                             & np.isfinite(axis_frame.anomaly_score)].copy()
+    plotted['score'] = plotted.anomaly_score/threshold
+    empty = plotted.iloc[:0].assign(point_id=pd.Series(dtype=str))
+    statuses, summary, _ = rr_context(plotted, empty, allow_missing=True)
+    selected = select_points(good, statuses.reindex(good.index), ls_quality=ls_quality)
+    _, _, context = rr_context(selected, selected, allow_missing=True)
+    selected = selected.join(statuses).join(oms_context(selected).set_index('point_id'), on='point_id', rsuffix='_oms')
+    selected['campaign_quality_label'] = campaign_labels(selected, campaign)
+    hep.style.use('CMS')
+    relative = source.resolve().relative_to((OUT/'predict').resolve())
+    folder, tables = OUT/'plots'/relative, source/'good_run_study'
+    tables.mkdir(parents=True, exist_ok=True)
+    columns = ['dataset', 'point_id', 'selection_reason', 'run_number', 'ls_number', 'ls_end', 'n_ls', 'era',
+               'eta_entries', 'score', 'campaign_quality_label']
+    columns.extend(name for name in ('driver_ME', 'driver_native_count', 'driver_deviance_per_count',
+                   'runner_up_ME', 'runner_up_score', 'runner_up_ratio_to_driver',
+                   'driver_contribution_percent', 'raw_nll', 'signed_delta_nll', 'pileup') if name in selected)
+    columns.extend(name for name in ('common_test', 'test_group', 'campaign_pass',
+                   'campaign_run_pass', 'muon_json_pass', 'rr_muon_status',
+                   'rr_rpc_status', 'rr_gem_status') if name in selected)
+    selected[columns+list(statuses)+[name for name in selected if name.startswith(('pileup_', 'recorded_', 'delivered_', 'beams_', 'cms_', 'first_', 'last_'))]].to_csv(tables/'points.csv', index=False)
+    plotted.loc[plotted.flagged.fillna(False)].assign(
+        quality_label=quality_labels(plotted), campaign_quality_label=campaign_labels(plotted, campaign),
+        sample='Test Good').join(statuses).to_csv(
+            tables/'all_flagged_groups.csv', index=False)
+    summary['sample'] = 'Test Good'
+    summary.to_csv(tables/'component_summary.csv', index=False)
+    context.to_csv(tables/'rr_context.csv', index=False)
+    if 'pileup' in plotted:
+        pileup = plotted.pileup
+    else:
+        from scripts.models.flow_histograms import _pileup
+
+        pileup = pd.Series(_pileup(plotted), index=plotted.index)
+    context_views(plotted, statuses, pileup, folder, tables, grouped=grouped,
+                  axis_frame=axis_frame, campaign=campaign, ls_quality=ls_quality)
+    for name in DISPLAY_NAMES:
+        scatter(plotted, statuses[name+'_status'], folder, name, grouped=grouped, axis_frame=axis_frame)
+    return folder, tables, selected
+
+
+def flow_direction_view(good, folder, tables, *, grouped, axis_frame):
+    """Distinguish the two tails of the saved absolute NLL deviation."""
+    records, masks = [], []
+    for label, mask, color in (('NLL below Validation mean', good.signed_delta_nll.le(0), '#0072b2'),
+                               ('NLL above Validation mean', good.signed_delta_nll.gt(0), '#d55e00')):
+        rows = good.loc[mask]
+        if rows.empty:
+            continue
+        masks.append((label, mask, color))
+        records.append(dict(direction=label, observations=len(rows),
+            flagged=int(rows.flagged.sum()), original_ls=int(rows.n_ls.sum())))
+    context_plot(good, masks, folder, 'nll_direction', grouped=grouped, axis_frame=axis_frame)
+    pd.DataFrame(records).to_csv(tables/'nll_direction.csv', index=False)
+
+
+def flow_study(source, metadata):
+    """Study joint Flow typicality using metadata, without invented ME drivers."""
+    checkpoint = (source/metadata['checkpoint']).resolve()
+    protected = {path: hashlib.sha256(path.read_bytes()).hexdigest()
+                 for path in (checkpoint, source/'scores.parquet', source/'metrics.json')}
+    if protected[checkpoint] != metadata['checkpoint_sha256']:
+        raise ValueError('Prediction metadata refers to another checkpoint')
+    saved = torch.load(checkpoint, map_location='cpu', weights_only=False)
+    for key in ('experiment', 'campaign', 'ls_mode', 'signature', 'threshold', 'nll_center'):
+        if saved[key] != metadata[key]:
+            raise ValueError(f'Flow checkpoint and predictions disagree: {key}')
+    frame = pd.read_parquet(source/'scores.parquet')
+    grouped = saved['ls_mode'] == 'ls_group_1pb'
+    if not grouped:
+        from scripts.data.grouping import _recorded_luminosity
+
+        frame = frame.assign(ls_end=frame.ls_number, n_ls=1,
+                             recorded_lumi_pb=_recorded_luminosity(frame))
+    good = frame.loc[frame.split.eq('test') & campaign_labels(frame, metadata['campaign']).eq('Good')].copy()
+    good = good.loc[np.isfinite(good.anomaly_score)]
+    np.testing.assert_allclose(good.raw_nll-saved['nll_center'], good.signed_delta_nll)
+    np.testing.assert_allclose(good.signed_delta_nll.abs(), good.anomaly_score)
+    np.testing.assert_array_equal(good.flagged.to_numpy(bool), good.anomaly_score.gt(saved['threshold']))
+    good['score'] = good.anomaly_score/saved['threshold']
+    test = frame.loc[frame.split.eq('test')]
+    folder, tables, selected = context_study(source, good, grouped=grouped, axis_frame=test,
+        threshold=saved['threshold'],
+        campaign=metadata['campaign'], ls_quality=metadata['split_policy'] == PU_COVERAGE_SPLIT_POLICY)
+    flow_direction_view(good, folder, tables, grouped=grouped, axis_frame=test)
+    good.groupby('run_number').agg(era=('era', 'first'), observations=('score', 'size'),
+        original_ls=('n_ls', 'sum'), flagged_observations=('flagged', 'sum'),
+        flag_fraction=('flagged', 'mean'), median_score=('score', 'median'),
+        maximum_score=('score', 'max'), median_pileup=('pileup', 'median')).sort_values(
+            ['flagged_observations', 'maximum_score'], ascending=False).to_csv(tables/'run_summary.csv')
+    for path, digest in protected.items():
+        if hashlib.sha256(path.read_bytes()).hexdigest() != digest:
+            raise AssertionError(f'Frozen source changed: {path}')
+    print(f'Flow status study saved: {folder}; {len(selected)} selected Good intervals; frozen source verified')
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--input', type=Path, default=MAIN_PREDICTIONS)
-    args = parser.parse_args()
-    source = args.input
+    source = parser.parse_args().input
     metadata = json.loads((source/'metrics.json').read_text())
-    spec, saved, checkpoint = load_checkpoint(source/metadata['checkpoint'])
-    if (saved['score_mode'] != 'deviance_max'
-            or grouping_scope(saved.get('ls_grouping')) != 'ls_group_1pb'):
-        raise ValueError('This historical study requires raw-deviance predictions with 1 pb^-1 grouping')
+    if metadata.get('experiment') == '05_flow_matching':
+        return flow_study(source, metadata)
+    _, saved, checkpoint = load_checkpoint(source/metadata['checkpoint'])
+    if saved['score_mode'] not in ('deviance_max', 'norm_deviance_mean', 'norm_me_deviance_max'):
+        raise ValueError('This study requires raw max, ME-normalized max or ME/bin-normalized mean deviance')
+    grouped = bool(saved.get('ls_grouping'))
     protected = {path: hashlib.sha256(path.read_bytes()).hexdigest()
                  for path in (checkpoint, source/'scores.parquet', source/'metrics.json')}
     if protected[checkpoint] != metadata['checkpoint_sha256']:
         raise ValueError('Prediction metadata refers to another checkpoint')
     frame = pd.read_parquet(source/'scores.parquet')
-    good = frame.loc[frame.split.eq('test') & quality_labels(frame).eq('Good')].copy()
+    if not grouped:
+        from scripts.data.grouping import _recorded_luminosity
+
+        frame = frame.assign(ls_end=frame.ls_number, n_ls=1,
+                             recorded_lumi_pb=_recorded_luminosity(frame))
+    good = frame.loc[frame.split.eq('test') & campaign_labels(frame, metadata['campaign']).eq('Good')].copy()
+    good = good.loc[np.isfinite(good.anomaly_score)]
     good['score'] = good.anomaly_score/saved['threshold']
-    positions = []
-    for run, ls in CASE_ROWS:
-        selected = good.loc[good.run_number.eq(run) & good.ls_number.eq(ls)]
-        if len(selected) != 1:
-            raise ValueError(f'Fixed study example missing or ambiguous: {run}/{ls}')
-        positions.append(int(selected.index[0]))
-    selected = frame.loc[positions].copy()
-    dataset = load_histograms(saved, selected)
-    dataset['_prefit_override'] = cached_prefit_rows(saved, metadata, frame, selected)
-    torch.set_num_threads(4)
-    features, _, predicted = inference(spec, saved, dataset)
-    fitted = decode_free(features, saved['basis'], saved['settings']['max_scale'])
-    hep.style.use('CMS')
-    relative = source.resolve().relative_to((OUT/'predict').resolve())
-    folder = OUT/'plots'/relative/'good_run_study'
-    tables = source/'good_run_study'
-    tables.mkdir(parents=True, exist_ok=True)
-    statuses = run_status(good)
-    statuses.to_csv(tables/'run_status.csv', index=False)
-    example_summary(dataset, fitted, predicted, saved['threshold']).to_csv(tables/'examples.csv', index=False)
-    startup_sensitivity(spec, saved, dataset).to_csv(tables/'startup_sensitivity.csv', index=False)
-    overview(good, statuses, folder)
-    example_plots(good, dataset, fitted, predicted, folder/'examples')
+    terms = good[[f'term_{me}' for me in range(len(saved['me_names']))]].to_numpy(float)
+    np.testing.assert_allclose(score_terms(terms, saved), good.anomaly_score, rtol=1e-12, atol=1e-12)
+    good['driver_me_index'] = np.nanargmax(terms, axis=1)
+    good['driver_ME'] = [saved['me_names'][me] for me in good.driver_me_index]
+    order = np.argsort(np.where(np.isfinite(terms), terms, -np.inf), axis=1)
+    second = order[:, -2]
+    runner_up = terms[np.arange(len(good)), second]
+    good['runner_up_ME'] = [saved['me_names'][me] for me in second]
+    good['runner_up_score'] = runner_up/saved['threshold']
+    good['runner_up_ratio_to_driver'] = runner_up/terms[np.arange(len(good)), good.driver_me_index]
+    drivers = good.driver_me_index.to_numpy()
+    native_counts = good[[f'native_count_{me}' for me in range(len(saved['me_names']))]].to_numpy(float)
+    good['driver_native_count'] = native_counts[np.arange(len(good)), drivers]
+    raw_prefix = 'raw_term' if saved['settings'].get('loss_normalization') in ('me', 'me_bin') else 'term'
+    raw = good[[f'{raw_prefix}_{me}' for me in range(len(saved['me_names']))]].to_numpy(float)
+    good['driver_deviance_per_count'] = raw[np.arange(len(good)), drivers]/good.driver_native_count
+    if saved['score_mode'] == 'norm_deviance_mean':
+        good['driver_contribution_percent'] = 100*terms[np.arange(len(good)), drivers]/np.nansum(terms, axis=1)
+    folder, tables, selected = context_study(source, good, grouped=grouped,
+        axis_frame=frame.loc[frame.split.eq('test')], campaign=metadata['campaign'],
+        threshold=saved['threshold'],
+        ls_quality=saved.get('split_policy') == PU_COVERAGE_SPLIT_POLICY)
+    if saved['score_mode'] == 'norm_deviance_mean':
+        contribution_tables(good, saved, tables)
+    else:
+        max_driver_tables(good, saved, tables)
     for path, digest in protected.items():
         if hashlib.sha256(path.read_bytes()).hexdigest() != digest:
             raise AssertionError(f'Frozen source changed: {path}')
-    print(f'Good-run study saved: {folder}; 13 examples, frozen inference verified')
+    print(f'Status study saved: {folder}; {len(selected)} selected Good intervals; frozen source verified')
 
 
 if __name__ == '__main__':

@@ -2,41 +2,93 @@
 
 import argparse
 import json
-import shutil
 from pathlib import Path
 
 import matplotlib.pyplot as plt
+from matplotlib.collections import PathCollection
 import mplhep as hep
 import numpy as np
 import pandas as pd
 
-from scripts.models.config import IDS, MAIN_PREDICTIONS, OUT
-from scripts.data.dials import load_run_labels
-from scripts.models.preprocessing import load_muon_certification
+from scripts.models.config import CAMPAIGNS, IDS, MAIN_PREDICTIONS, MODEL_MES, OUT
 
 
-LS_COLORS = {"Good": "#27834b", "JSON Bad": "#e69f00",
-             "DCS Bad": "#8056b3", "RR Unknown": "#0072b2",
-             "RR Bad": "#c43c3c"}
+LS_COLORS = {"Good": "#27834b", "DCS-only Bad": "#8056b3", "RR-muon Unknown": "#e69f00",
+             "RR-muon Bad": "#c43c3c"}
 LINEAR_SCORE_QUANTILE = .999
+ME_LABELS = {'relPFIso_R03': 'Isolation', 'GlbMuon_Glb_eta': r'Global $\eta$',
+             'GlbMuon_Glb_phi': r'Global $\phi$', 'GlbMuon_Glb_pt': r'Global $p_T$',
+             'GlbGlbMuon_HM': 'DiMuon HM', 'GlbGlbMuon_LM': 'DiMuon LM',
+             'NumberOfMeanRecHitsPerTrack_glb': 'Global hits',
+             'NumberOfValidRecHitsPerTrack_sta': 'Standalone hits'}
+ME_COLORS = {'relPFIso_R03': '#1f77b4', 'GlbMuon_Glb_eta': '#ff7f0e',
+             'GlbMuon_Glb_phi': '#17becf', 'GlbMuon_Glb_pt': '#228833',
+             'GlbGlbMuon_HM': '#9467bd', 'GlbGlbMuon_LM': '#8c564b',
+             'NumberOfMeanRecHitsPerTrack_glb': '#e377c2',
+             'NumberOfValidRecHitsPerTrack_sta': '#7f7f7f'}
+
+
+def entries_plot_mask(frame):
+    """Hide the isolated 398647/36–38 observation on Entries axes only."""
+    last = frame['ls_end'] if 'ls_end' in frame else frame.ls_number
+    isolated = frame.run_number.eq(398647) & frame.ls_number.ge(36) & last.le(38)
+    return ~isolated
 
 
 def quality_labels(frame):
     """Exclusive reasons for the operational Good/Bad quality labels.
 
-    Overlap priority: RR Bad, DCS Bad, JSON Bad, then RR status.
-    Keep the saved labels/scores intact; absent RR verdicts never become Good.
+    Test uses RR-muon Bad, DCS-only Bad, then RR status. Reserved fitting
+    cohorts display their saved campaign qualification, whose RR/JSON conditions
+    differ. Raw metadata stay unchanged.
     """
-    if 'quality_label' in frame:
-        return frame.quality_label
-    rr = frame.get('rr_label', frame['label'])
+    rr = frame['rr_label'] if 'rr_label' in frame else frame['label']
     dcs = frame.dcs_pass.fillna(False).to_numpy(dtype=bool)
-    certified = (frame.muon_certified.fillna(False).to_numpy(dtype=bool)
-                 if 'muon_certified' in frame else load_muon_certification(frame))
-    labels = np.select([rr.eq('bad'), ~dcs, ~certified, rr.eq('good')],
-                       ['RR Bad', 'DCS Bad', 'JSON Bad', 'Good'],
-                       default='RR Unknown')
+    labels = np.select([rr.eq('bad'), ~dcs, rr.eq('good')],
+                       ['RR-muon Bad', 'DCS-only Bad', 'Good'],
+                       default='RR-muon Unknown')
+    if {'split', 'quality_pass'}.issubset(frame):
+        reserved = frame.split.isin(('train', 'validation', 'complexity_fit', 'complexity_evaluate'))
+        labels[(reserved & frame.quality_pass.fillna(False)).to_numpy(bool)] = 'Good'
     return pd.Series(labels, index=frame.index, name='quality_label')
+
+
+def campaign_categories(campaign):
+    """Ordered display categories for the campaign's actual Good conditions."""
+    if campaign not in CAMPAIGNS:
+        raise ValueError('Expected a supported quality campaign for display labels')
+    categories = {'good': ('Good', '#27834b')}
+    if campaign == '02_json_dcs_rr_muon':
+        categories['json_bad'] = ('DCS JSON Bad', '#8056b3')
+    elif campaign == '03_json_golden_rr_all':
+        categories['json_bad'] = ('Golden JSON Bad', '#8056b3')
+    categories['rr_bad'] = ('RR (all required) Bad' if campaign == '03_json_golden_rr_all'
+                             else 'RR Muon Bad', '#c43c3c')
+    return categories
+
+
+def campaign_labels(frame, campaign):
+    """Display failed campaign criteria, with RR failure taking priority.
+
+    Bad means the required criterion did not pass, including non-GOOD RR states.
+    These labels do not replace the operational labels used by saved evaluations.
+    """
+    categories = campaign_categories(campaign)
+    rr_pass = (frame.rr_all_pass.fillna(False).astype(bool)
+               if campaign == '03_json_golden_rr_all' else frame.rr_muon_status.eq('GOOD').fillna(False))
+    if campaign == '02_json_dcs_rr_muon':
+        json_pass = frame.dcs_pass.fillna(False).astype(bool)
+    elif campaign == '03_json_golden_rr_all':
+        json_pass = frame.golden_json_pass.fillna(False).astype(bool)
+    else:
+        json_pass = pd.Series(True, index=frame.index)
+    labels = pd.Series('Good', index=frame.index, name='campaign_quality_label')
+    if 'json_bad' in categories:
+        labels.loc[~json_pass] = categories['json_bad'][0]
+    labels.loc[~rr_pass] = categories['rr_bad'][0]
+    if 'campaign_pass' in frame:
+        np.testing.assert_array_equal(labels.eq('Good'), frame.campaign_pass.fillna(False).astype(bool))
+    return labels
 
 
 def save(fig, path):
@@ -46,12 +98,91 @@ def save(fig, path):
     plt.close(fig)
 
 
+def scatter_legend(ax, **kwargs):
+    """Show full-color, readable legend dots without changing plotted points."""
+    legend = ax.legend(scatterpoints=1, **kwargs)
+    for handle in legend.legend_handles:
+        if isinstance(handle, PathCollection):
+            handle.set_sizes([144])
+            handle.set_alpha(1)
+    return legend
+
+
+def inside_legend(ax, *, scatter=True, ncol=1, loc='upper right', **kwargs):
+    """Keep a default-font legend inside the axes, with space above the data."""
+    kwargs.pop('bbox_to_anchor', None)
+    legend = (scatter_legend(ax, ncol=ncol, loc=loc, **kwargs) if scatter
+              else ax.legend(ncol=ncol, loc=loc, **kwargs))
+    # An inside legend must not make constrained_layout shrink the axes around it.
+    legend.set_in_layout(False)
+    fig = ax.figure
+    fig.canvas.draw()
+    bounds = legend.get_window_extent(fig.canvas.get_renderer())
+    width, height = fig.get_size_inches()
+    horizontal = max(1., bounds.width/(.94*ax.bbox.width))
+    vertical = max(1., bounds.height/(.5*ax.bbox.height))
+    if horizontal > 1 or vertical > 1:
+        fig.set_size_inches(width*horizontal, height*vertical)
+        fig.canvas.draw()
+        bounds = legend.get_window_extent(fig.canvas.get_renderer())
+    headroom = min(.55, bounds.height/ax.bbox.height+.05)
+    transform = ax.yaxis.get_transform()
+    low, high = transform.transform(np.asarray(ax.get_ylim()))
+    ax.set_ylim(top=float(transform.inverted().transform(low+(high-low)/(1-headroom))))
+    return legend
+
+
+def ls_coordinates(frame):
+    """Centers in consecutive original-LS order, aligned to the input index."""
+    if not frame.index.is_unique:
+        raise ValueError('LS coordinates need unique observation indices')
+    ordered = frame.sort_values(['run_number', 'ls_number', 'dataset'])
+    sizes = (ordered.n_ls.to_numpy(float) if 'n_ls' in ordered
+             else np.ones(len(ordered), dtype=float))
+    if not np.isfinite(sizes).all() or (sizes < 1).any() or (sizes != np.floor(sizes)).any():
+        raise ValueError('Expected positive integer LS group sizes')
+    centers = np.cumsum(sizes)-sizes/2-.5
+    return pd.Series(centers, index=ordered.index).reindex(frame.index)
+
+
+def ls_axis(ax, frame, *, separators=True):
+    """Show sparse Run ticks over concatenated LS; groups occupy their LS span."""
+    ordered = frame.sort_values(['run_number', 'ls_number', 'dataset'])
+    positions = ls_coordinates(ordered)
+    sizes = ordered.n_ls.to_numpy(float) if 'n_ls' in ordered else np.ones(len(ordered))
+    if separators and len(ordered):
+        datasets = ordered.dataset.to_numpy()
+        years = ordered.dataset.str.extract(r'/Run(20\d\d)', expand=False).fillna('').to_numpy()
+        for first in np.flatnonzero(datasets[1:] != datasets[:-1])+1:
+            year_change = years[first] != years[first-1]
+            ax.axvline(float(positions.iloc[first]-sizes[first]/2),
+                color='0.5' if year_change else '0.75',
+                linewidth=1.4 if year_change else .6, alpha=.8, zorder=0)
+    runs, centers = [], []
+    for run, rows in ordered.groupby('run_number', sort=False):
+        run_positions = positions.loc[rows.index]
+        run_sizes = rows.n_ls if 'n_ls' in rows else pd.Series(1., index=rows.index)
+        runs.append(run)
+        centers.append(((run_positions-run_sizes/2).min()+(run_positions+run_sizes/2).max())/2)
+    total = float(sizes.sum())
+    if runs:
+        gap, ticks = total/8, [0]
+        for index in range(1, len(runs)-1):
+            if centers[index]-centers[ticks[-1]] >= gap and centers[-1]-centers[index] >= gap:
+                ticks.append(index)
+        if len(runs) > 1:
+            ticks.append(len(runs)-1)
+        ax.set_xticks([centers[i] for i in ticks], [str(runs[i]) for i in ticks])
+    ax.tick_params(axis='x', which='both', top=False)
+    ax.tick_params(axis='x', which='minor', bottom=False)
+    ax.set(xlim=(-.5, max(.5, total-.5)), xlabel='Run')
+
+
 
 def _ordered(scores):
     if scores.duplicated(IDS).any():
         raise ValueError("Duplicate dataset/run/LS rows")
-    selected = scores if 'quality_pass' in scores else scores.loc[scores.dcs_pass.fillna(False)]
-    return selected.sort_values(
+    return scores.sort_values(
         ["run_number", "ls_number", "dataset"]).reset_index(drop=True)
 
 
@@ -84,63 +215,14 @@ def _period(years):
     return ", ".join(years)
 
 
-def _axis(ax, frame, values, *, log=False):
-    datasets = frame.dataset.to_numpy()
-    years = frame.dataset.str.extract(r'/Run(20\d\d)', expand=False).fillna('').to_numpy()
-    for first in np.flatnonzero(datasets[1:] != datasets[:-1]) + 1:
-        year_change = years[first] != years[first - 1]
-        ax.axvline(first - .5, color='0.5' if year_change else '0.75',
-                   linewidth=1.4 if year_change else .6, alpha=.8, zorder=0)
-    runs, positions = [], []
-    for run, group in frame.groupby("run_number", sort=False):
-        first, last = group.index[0], group.index[-1]
-        runs.append(run)
-        positions.append((first + last) / 2)
-    visible = np.isfinite(values) & ((values > 0) if log else True)
-    labels = quality_labels(frame)
-    for status, color in LS_COLORS.items():
-        selected = visible & labels.eq(status).to_numpy()
-        if not labels.eq(status).any():
-            continue
-        ax.scatter(np.flatnonzero(selected), values[selected], s=9, color=color,
-                   alpha=.9, linewidths=0, rasterized=True, label=status)
-    ax.axhline(1, color="black", linestyle="--")
-    if runs:
-        # Use a few well-spaced run ticks while keeping consecutive LS positions.
-        gap = len(frame) / 8
-        ticks = [0]
-        for index in range(1, len(runs) - 1):
-            if positions[index] - positions[ticks[-1]] >= gap and positions[-1] - positions[index] >= gap:
-                ticks.append(index)
-        if len(runs) > 1:
-            ticks.append(len(runs) - 1)
-        ax.set_xticks([positions[i] for i in ticks], [str(runs[i]) for i in ticks])
-    ax.tick_params(axis="x", which="both", top=False)
-    ax.tick_params(axis="x", which="minor", bottom=False)
-    ax.set(xlim=(-.5, max(.5, len(frame) - .5)), ylim=_limits(values, log=log),
-           xlabel="Run", ylabel="Score")
-    if log:
-        ax.set_yscale("log")
-
-
-def score_view(frame, threshold, path, *, label="Test", log=False):
-    """Keep all quality-policy Test rows; legacy views retain their DCS filter."""
+def _distribution(frame, threshold, path, log=True, *, campaign, label="Test"):
     hep.style.use("CMS")
-    frame = _ordered(frame)
-    fig, ax = plt.subplots(figsize=(14, 8.5), layout="constrained")
-    _axis(ax, frame, _values(frame, threshold), log=log)
-    ax.legend(loc="upper right", ncol=2, markerscale=2, frameon=True)
-    hep.cms.label(ax=ax, text="Work in Progress", data=True, com=None, rlabel=label)
-    save(fig, path)
-
-
-def _distribution(frame, threshold, path, log, *, label="Test"):
     values = _values(frame, threshold)
     limits = _limits(values, log=log)
     bins = np.geomspace(*limits, 61) if log else np.linspace(*limits, 61)
     fig, ax = plt.subplots(figsize=(11, 7.5), layout="constrained")
-    labels = quality_labels(frame)
-    for status, color in LS_COLORS.items():
+    labels = campaign_labels(frame, campaign)
+    for status, color in campaign_categories(campaign).values():
         selected = values[labels.eq(status)]
         scored = np.isfinite(selected)
         visible = scored & ((selected > 0) if log else True)
@@ -152,54 +234,138 @@ def _distribution(frame, threshold, path, log, *, label="Test"):
     ax.set(xlabel="Score", ylabel="Fraction", xlim=limits)
     if log:
         ax.set_xscale("log")
-    ax.legend()
+    inside_legend(ax, scatter=False, frameon=True, facecolor='white', framealpha=1.)
     hep.cms.label(ax=ax, text="Work in Progress", data=True, com=None, rlabel=label)
     save(fig, path)
 
 
-def stat_score_views(frame, threshold, folder, *, label="Test"):
-    """Scatter retained Test LS scores against ROOT Global-muon eta entries."""
+def label_score_views(frame, threshold, folder, *, campaign, label="Test", timeline=False):
+    """Draw every scored Test observation and each campaign category separately."""
     hep.style.use("CMS")
+    frame = _ordered(frame)
     folder = Path(folder)
     values = _values(frame, threshold)
+    categories = campaign_categories(campaign)
+    labels = campaign_labels(frame, campaign)
     entries = frame.eta_entries.to_numpy(dtype=float, na_value=np.nan)
     if (entries[np.isfinite(entries)] < 0).any():
         raise ValueError("Global muon eta entries must be nonnegative")
-    finite = np.isfinite(entries) & np.isfinite(values)
-    x_high = max(1, float(entries[finite].max()) if finite.any() else 0)
+    finite = np.isfinite(values) & np.isfinite(entries)
+    if not timeline:
+        finite &= entries_plot_mask(frame).to_numpy()
     grouped = 'n_ls' in frame
-    x_low = .9 * float(entries[finite].min()) if grouped and finite.any() else 0
-    y_high = max(1.1, float(values[finite].max()) if finite.any() else 0)
-    labels = quality_labels(frame).to_numpy()
-    for name, category in (("all", None), ("good", "Good"), ("rr_bad", "RR Bad"),
-                           ("json_bad", "JSON Bad"), ("dcs_bad", "DCS Bad")):
+    x = ls_coordinates(frame).to_numpy() if timeline else entries
+    x_high = max(1., float(entries[finite].max()) if finite.any() else 0.)
+    x_low = .9*float(entries[finite].min()) if grouped and finite.any() else 0.
+    y_high = max(1.1, float(values[finite].max()) if finite.any() else 0.)
+    expected = set()
+    visible = finite & ((values > 0) if timeline else True)
+    for name in ('all', *categories):
         fig, ax = plt.subplots(figsize=(14, 8.5), layout="constrained")
-        statuses = LS_COLORS if category is None else {category: LS_COLORS[category]}
-        for status, color in statuses.items():
-            selected = finite & (labels == status)
-            if category is None and not selected.any():
+        shown = categories if name == 'all' else {name: categories[name]}
+        for status, color in shown.values():
+            selected = visible & labels.eq(status).to_numpy()
+            count = int((finite & labels.eq(status).to_numpy()).sum())
+            if name == 'all' and not count:
                 continue
-            ax.scatter(entries[selected], values[selected], s=9, color=color,
-                       alpha=.9, linewidths=0, rasterized=True, label=status)
-        if grouped:
-            ax.set_xscale("log")
+            ax.scatter(x[selected], values[selected], s=9, color=color, alpha=.9,
+                       linewidths=0, rasterized=True, label=status)
+        if timeline:
+            ls_axis(ax, frame)
+            ax.set_ylim(_limits(values, log=True))
+            ax.set_yscale('log')
         else:
-            ax.set_xscale("symlog", linthresh=1)
-        ax.set_yscale("symlog", linthresh=.01)
+            ax.set_xscale('log' if grouped else 'symlog', **({} if grouped else {'linthresh': 1}))
+            ax.set_yscale('symlog', linthresh=.01)
+            ax.set(xlabel='Entries', xlim=(x_low, x_high), ylim=(0, y_high))
+        ax.set_ylabel('Score')
         ax.axhline(1, color="black", linestyle="--")
-        ax.set(xlabel="Entries", ylabel="Score", xlim=(x_low, x_high), ylim=(0, y_high))
         if ax.get_legend_handles_labels()[0]:
-            ax.legend(loc="upper right", markerscale=2)
+            inside_legend(ax, ncol=2 if name == 'all' else 1)
         hep.cms.label(ax=ax, text="Work in Progress", data=True, com=None, rlabel=label)
-        save(fig, folder / f"stat_score_{name}.png")
-    (folder / "stat_score.png").unlink(missing_ok=True)
+        filename = name+'.png'
+        if name == 'all':
+            save(fig, folder.parent/(folder.name+'.png'))
+        else:
+            expected.add(filename)
+            save(fig, folder/filename)
+    (folder.parent/(folder.name+'_log.png')).unlink(missing_ok=True)
+    for old in folder.glob('*.png'):
+        if old.name not in expected:
+            old.unlink()
 
 
-def confusion_view(frame, threshold, path, *, label="Test"):
-    """Flag fractions per exclusive quality source under the saved label policy."""
+def dominant_me(frame, me_names=None, me_scales=None):
+    """Largest ME score in the saved aggregation's units; missing rows get -1."""
+    names = MODEL_MES if me_names is None else me_names
+    terms = frame[[f'term_{me}' for me in range(len(names))]].to_numpy(float)
+    scales = np.ones(len(names)) if me_scales is None else np.asarray(me_scales, dtype=float)
+    if (not len(names) or scales.shape != (len(names),) or not np.isfinite(scales).all()
+            or (scales <= 0).any() or np.isinf(terms).any()
+            or (terms[np.isfinite(terms)] < 0).any()):
+        raise ValueError('Expected nonnegative ME terms and positive fixed ME scales')
+    observed = np.isfinite(terms)
+    driver = np.argmax(np.where(observed, terms/scales, -np.inf), axis=1)
+    driver[~observed.any(1)] = -1
+    return driver
+
+
+def driver_score_views(frame, threshold, folder, *, label="Test", me_names=None, me_scales=None):
+    """Color the same scored Test observations by their dominant ME on both axes."""
+    hep.style.use("CMS")
+    folder = Path(folder)
+    names = MODEL_MES if me_names is None else me_names
+    driver = dominant_me(frame, names, me_scales)
+    values = _values(frame, threshold)
+    entries = frame.eta_entries.to_numpy(dtype=float, na_value=np.nan)
+    if (entries[np.isfinite(entries)] < 0).any():
+        raise ValueError('Global muon eta entries must be nonnegative')
+    grouped = 'n_ls' in frame
+    finite = np.isfinite(entries) & np.isfinite(values) & (driver >= 0)
+    if grouped:
+        finite &= entries > 0
+    for timeline in (False, True):
+        selected = finite if timeline else finite & entries_plot_mask(frame).to_numpy()
+        x_high = max(1, float(entries[selected].max())) if selected.any() else 1
+        x_low = .9*float(entries[selected].min()) if grouped and selected.any() else 0
+        y_high = max(1.1, float(values[selected].max())) if selected.any() else 1.1
+        fig, ax = plt.subplots(figsize=(14, 9.5), layout='constrained')
+        x = ls_coordinates(frame).to_numpy() if timeline else entries
+        for me, name in enumerate(names):
+            visible = selected & (driver == me)
+            if not visible.any():
+                continue
+            short = name.rsplit('__', 1)[-1]
+            ax.scatter(x[visible], values[visible], s=9, alpha=.85, linewidths=0,
+                       color=ME_COLORS.get(short, plt.get_cmap('tab10')(me)), rasterized=True,
+                       label=ME_LABELS.get(short, short))
+        if timeline:
+            ls_axis(ax, frame)
+        else:
+            if grouped:
+                ax.set_xscale('log')
+            else:
+                ax.set_xscale('symlog', linthresh=1)
+            ax.set(xlabel='Entries', xlim=(x_low, x_high))
+        ax.set_yscale('symlog', linthresh=.01)
+        ax.axhline(1, color='black', linestyle='--')
+        ax.set(ylabel='Score', ylim=(0, y_high))
+        handles, _ = ax.get_legend_handles_labels()
+        if handles:
+            inside_legend(ax, ncol=max(3, (len(handles)+1)//2))
+        hep.cms.label(ax=ax, text='Work in Progress', data=True, com=None, rlabel=label)
+        axis_name = 'ls' if timeline else 'entries'
+        save(fig, folder/f'score_over_{axis_name}_driver.png')
+    (folder/'score_driver.png').unlink(missing_ok=True)
+
+
+def confusion_view(frame, threshold, path, *, campaign, label="Test"):
+    """Flag fractions under the campaign's required JSON/RR display conditions."""
+    hep.style.use("CMS")
     values = frame.anomaly_score.to_numpy(dtype=float, na_value=np.nan)
-    labels = quality_labels(frame)
-    statuses = [status for status in LS_COLORS if labels.eq(status).any()]
+    labels = campaign_labels(frame, campaign)
+    categories = campaign_categories(campaign)
+    statuses = [status for status, _ in categories.values()]
     counts = np.array([[int((labels.eq(status) & np.isfinite(values) & (values <= threshold)).sum()),
                         int((labels.eq(status) & np.isfinite(values) & (values > threshold)).sum())]
                        for status in statuses], dtype=int).reshape(-1, 2).T
@@ -216,28 +382,42 @@ def confusion_view(frame, threshold, path, *, label="Test"):
                     color="white" if fractions[row, column] > .6 else "black")
     ax.set(xticks=np.arange(len(statuses)), xticklabels=statuses,
            yticks=[0, 1], yticklabels=["Not flagged", "Flagged"])
+    for tick, (_, color) in zip(ax.get_xticklabels(), categories.values()):
+        tick.set_color(color)
     ax.tick_params(which="both", length=0)
     hep.cms.label(ax=ax, text="Work in Progress", data=True, com=None, rlabel=label)
     save(fig, path)
 
 
-def plot_stage(scores, history, threshold, folder):
+def plot_stage(scores, history, threshold, folder, *, me_names=None, me_scales=None, campaign=None):
     """Write the complete Test cohort and an optional training loss curve."""
     hep.style.use("CMS")
     scores = scores.assign(quality_label=quality_labels(scores))
     folder = Path(folder)
+    campaign = campaign or next((name for name in CAMPAIGNS if name in folder.parts), None)
+    if campaign is None:
+        raise ValueError('Pass the quality campaign when using a custom plot directory')
     test = _ordered(scores.loc[scores.split.eq("test")])
     period = _period(_years(test))
     label = f"{period} Test" if period and period != "2025" else "Test"
     cohort = (history or {}).get('cohort_label') or ('Grouped LS' if 'n_ls' in scores else None)
     if cohort:
         label = label.replace('Test', f'Test ({cohort})', 1)
-    for log in (False, True):
-        suffix = "_log" if log else ""
-        score_view(test, threshold, folder / f"test{suffix}.png", label=label, log=log)
-        _distribution(test, threshold, folder / f"distributions{suffix}.png", log, label=label)
-    confusion_view(test, threshold, folder / "confusion_matrix.png", label=label)
-    stat_score_views(test, threshold, folder, label=label)
+    _distribution(test, threshold, folder/'score_distribution.png', campaign=campaign, label=label)
+    for suffix in ('', '_log'):
+        (folder/'score_over_ls'/f'test{suffix}.png').unlink(missing_ok=True)
+        (folder/'score'/f'distributions{suffix}.png').unlink(missing_ok=True)
+    if 'common_test' not in test:
+        raise ValueError('Test predictions must preserve the common physical-run holdout flag')
+    common = test.loc[test.common_test]
+    confusion_view(common, threshold, folder / "confusion_matrix.png",
+                   campaign=campaign, label=label.replace('Test', 'Common Test', 1))
+    (folder / "confusion_matrix_additional.png").unlink(missing_ok=True)
+    label_score_views(test, threshold, folder/'score_over_entries_label', campaign=campaign, label=label)
+    label_score_views(test, threshold, folder/'score_over_ls_label', campaign=campaign, label=label, timeline=True)
+    if any(name.startswith('term_') for name in test):
+        driver_score_views(test, threshold, folder,
+                           label=label, me_names=me_names, me_scales=me_scales)
     if history is not None:
         fig, ax = plt.subplots(figsize=(9, 6), layout="constrained")
         for key, label in (("train", "Train"), ("validation", "Validation")):
@@ -246,7 +426,7 @@ def plot_stage(scores, history, threshold, folder):
         if history.get("best_epoch"):
             ax.axvline(history["best_epoch"], color="black", linestyle="--", label="Best epoch")
         ax.set(xlabel="Epoch", ylabel="Loss")
-        ax.legend()
+        inside_legend(ax, scatter=False)
         years = history.get("training_years")
         if years is None:
             years = _years(scores.loc[scores.split.isin(("train", "validation"))])
@@ -254,34 +434,27 @@ def plot_stage(scores, history, threshold, folder):
         label = period or "Training"
         hep.cms.label(ax=ax, text="Work in Progress", data=True, com=None, rlabel=label)
         save(fig, folder / "loss.png")
-    # Remove superseded generated views only after every replacement succeeded.
-    for name in ("all", "nover1000", "nover5000", "no2026C", "nolowstats"):
-        if (folder / name).is_dir():
-            shutil.rmtree(folder / name)
 
 
 
 def read_scores(folder):
-    """Use current RR display labels without changing stored scores or splits."""
+    """Use the RR/DCS snapshot frozen with the predictions."""
     scores = pd.read_parquet(folder / "scores.parquet")
-    if 'quality_pass' in scores:
-        return scores
-    try:
-        labels = load_run_labels()
-    except FileNotFoundError:
-        scores.loc[scores.label.str.startswith("bad_", na=False), "label"] = "bad"
-    else:
-        scores["label"] = scores.run_number.map(labels).fillna("unknown")
+    if not {'rr_label', 'dcs_pass', 'quality_pass', 'common_test'}.issubset(scores):
+        raise ValueError('Expected frozen quality metadata and a common-Test flag')
     return scores
 
 
 def history_for(checkpoint):
-    from scripts.models.core import load_checkpoint
+    import torch
 
-    _, saved, _ = load_checkpoint(checkpoint)
+    checkpoint = Path(checkpoint)
+    saved = torch.load(checkpoint/'model.pt' if checkpoint.is_dir() else checkpoint,
+                       map_location='cpu', weights_only=False)
     history = dict(saved["history"])
-    history["training_years"] = saved.get("training_years") or (saved.get("signature") or {}).get("training_years")
-    if saved.get('ls_grouping'):
+    history['training_years'] = (history.get('training_years') or saved.get('training_years')
+                                or (saved.get('signature') or {}).get('training_years'))
+    if saved.get('ls_grouping') or saved.get('ls_mode') == 'ls_group_1pb':
         history['cohort_label'] = 'Grouped LS'
     return history
 
@@ -320,7 +493,18 @@ def main():
         except ValueError:
             relative = Path(args.input[0].name)
         output = OUT / 'plots' / relative
-    plot_stage(scores, history, metrics["threshold"], output)
+    if metrics.get('score_mode') == 'norm_max':
+        reference = pd.read_csv(args.input[0]/'scales.csv')
+        me_names, me_scales = reference.ME.tolist(), reference.normal_MSE_q975.to_numpy(float)
+    elif checkpoint is not None and metrics.get('experiment') != '05_flow_matching':
+        from scripts.models.core import load_checkpoint
+
+        _, saved, _ = load_checkpoint(checkpoint)
+        me_names, me_scales = saved['me_names'], saved.get('me_scales')
+    else:
+        me_names, me_scales = None, None
+    plot_stage(scores, history, metrics["threshold"], output, me_names=me_names, me_scales=me_scales,
+               campaign=metrics.get('campaign') or (metrics.get('signature') or {}).get('campaign'))
     print("Saved plots to", output)
 
 
