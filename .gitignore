@@ -10,10 +10,14 @@ __pycache__/
 !/data/oms/
 !/data/rr/
 !/data/dials/
+!/data/muon_json/
+!/data/golden_json/
 /data/dcs/*
 /data/oms/*
 /data/rr/*
 /data/dials/*
+/data/muon_json/*
+/data/golden_json/*
 !/data/*/.gitkeep
 /output/*
 !/output/model/

@@ -1,4 +1,4 @@
-"""Collect annual DCS/OMS/RR metadata and official Muon certification masks."""
+"""Collect annual metadata and official certification snapshots."""
 
 import argparse
 from datetime import datetime
@@ -22,13 +22,6 @@ OMS_FIELDS = (
     "delivered_lumi_per_lumisection", "recorded_lumi_per_lumisection", "pileup",
     "beams_stable", "cms_active",
 )
-RR_COMPONENTS = {
-    "cms": "cms-cms", "muon": "muon-muon", "dt": "dt-dt", "csc": "csc-csc",
-    "rpc": "rpc-rpc", "gem": "gem-gem", "tracker_pixel": "tracker-pixel",
-    "tracker_strip": "tracker-strip", "tracking": "tracker-track",
-    "ecal": "ecal-ecal", "hcal": "hcal-hcal", "hlt": "hlt-hlt",
-    "l1t": "l1t-l1t", "lumi": "lumi-lumi",
-}
 
 
 def setup_tls():
@@ -85,6 +78,7 @@ def dcs_collect(years, *, session=None):
         path.write_bytes(response.content)
 
 
+
 def validate_lumi_mask(payload):
     """Validate the standard inclusive CMS run-to-LS-interval JSON format."""
     if not isinstance(payload, dict) or not payload:
@@ -103,10 +97,12 @@ def muon_collect(years, *, session=None):
 
     Exact case-insensitive filename matching excludes per-era, pp-reference
     and before-review alternatives. Choose the largest ending run, not the
-    directory's incidental ordering. URLs and byte hashes are printed so a
-    collected snapshot can be identified without another manifest file.
+    directory's incidental ordering. URLs and byte hashes are printed and saved in sources.json so each
+    downloaded raw snapshot can be identified later.
     """
     session = session or requests.Session()
+    provenance_path = DATA/'muon_json'/'sources.json'
+    provenance = json.loads(provenance_path.read_text()) if provenance_path.is_file() else {}
     for year in years:
         if year not in (2024, 2025, 2026):
             raise ValueError('Supported Muon certification years: 2024–2026')
@@ -120,18 +116,18 @@ def muon_collect(years, *, session=None):
                       if (match := pattern.fullmatch(name))]
         if not candidates:
             raise ValueError(f'No official Muon certification JSON found for {year}')
-        targets = [(max(candidates)[2], DATA/'rr'/f'{year}_muon.json')]
+        targets = [(max(candidates)[2], DATA/'muon_json'/f'{year}.json')]
         if year == 2025:
             low_pu = next((name for preferred in ('2025_lowpu_updated.json', '2025_lowpu.json')
                            for name in names if name.lower() == preferred), None)
             if low_pu is None:
                 raise ValueError('No official 2025 low-PU certification JSON found')
-            targets.append((low_pu, DATA/'rr'/'2025_lowPU.json'))
+            targets.append((low_pu, DATA/'muon_json'/'2025_lowPU.json'))
         if year == 2026:
             low_pu = [name for name in names if name.lower() == f'cert_collisions{year}_lowpu.json']
             if len(low_pu) != 1:
                 raise ValueError('Expected one official 2026 low-PU certification JSON')
-            targets.append((low_pu[0], DATA/'rr'/'2026_lowPU.json'))
+            targets.append((low_pu[0], DATA/'muon_json'/'2026_lowPU.json'))
         for name, path in targets:
             response = session.get(base + name, timeout=60)
             if (year == 2025 and name.lower() == '2025_lowpu_updated.json'
@@ -145,7 +141,39 @@ def muon_collect(years, *, session=None):
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(response.content)
             digest = hashlib.sha256(response.content).hexdigest()
+            provenance[path.name] = dict(url=base+name, sha256=digest)
+            write_json(provenance_path, provenance)
             print(f'{path}: {base + name}\n  sha256 {digest}')
+
+
+def golden_collect(years, *, session=None):
+    """Save the latest official annual Golden JSON verbatim, without alternatives."""
+    session = session or requests.Session()
+    provenance_path = DATA/'golden_json'/'sources.json'
+    provenance = json.loads(provenance_path.read_text()) if provenance_path.is_file() else {}
+    for year in years:
+        if year not in (2024, 2025, 2026):
+            raise ValueError('Supported Golden certification years: 2024–2026')
+        base = f'https://cms-service-dqmdc.web.cern.ch/CAF/certification/Collisions{str(year)[-2:]}/'
+        listing = session.get(base, timeout=60)
+        listing.raise_for_status()
+        names = {link.rsplit('/', 1)[-1] for link in
+                 re.findall(r'href=[\"\']([^\"\']+)[\"\']', listing.text, re.IGNORECASE)}
+        pattern = re.compile(rf'Cert_Collisions{year}_(\d+)_(\d+)_golden\.json', re.IGNORECASE)
+        candidates = [(int(match[2]), int(match[1]), name) for name in names
+                      if (match := pattern.fullmatch(name))]
+        if not candidates:
+            raise ValueError(f'No official Golden certification JSON found for {year}')
+        name = max(candidates)[2]
+        response = session.get(base+name, timeout=60)
+        validate_lumi_mask(json_response(response))
+        path = metadata_path('golden_json', year)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(response.content)
+        digest = hashlib.sha256(response.content).hexdigest()
+        provenance[path.name] = dict(url=base+name, sha256=digest)
+        write_json(provenance_path, provenance)
+        print(f'{path}: {base+name}\n  sha256 {digest}')
 
 
 def oms_pages(session, endpoint, query):
@@ -243,7 +271,7 @@ def rr_session():
 
 
 def rr_datasets(session, name, runs=None):
-    """Read one RR dataset selection without keeping API wrappers."""
+    """List RR dataset records; LS states are fetched after source selection."""
     if runs is not None:
         runs = list(runs)
         if not runs:
@@ -266,11 +294,7 @@ def rr_datasets(session, name, runs=None):
                     or (runs is not None and run not in runs)):
                 raise ValueError("Duplicate or unexpected RR dataset")
             seen.add(run)
-            triplets = (row.get("DatasetTripletCache") or {}).get("triplet_summary") or {}
-            records.append({"run_number": run, "rr_dataset": name, "deleted": bool(row.get("deleted")),
-                            "components": {short: {key: value for key, value in
-                                (triplets.get(component) or {}).items() if isinstance(value, (int, float))}
-                                for short, component in RR_COMPONENTS.items()}})
+            records.append({"run_number": run, "rr_dataset": name, "deleted": bool(row.get("deleted"))})
         if len(seen) == expected:
             return records
         if len(seen) > expected or not rows:
@@ -278,8 +302,39 @@ def rr_datasets(session, name, runs=None):
         page += 1
 
 
+def rr_component_ranges(ranges):
+    """Keep every RR triplet, merging adjacent equal values per component.
+
+    The joint endpoint supplies actual LS numbers, including missing-LS ranges.
+    Reorganizing it avoids repeating all components at each component's change.
+    """
+    if not isinstance(ranges, list):
+        raise ValueError("Expected RR lumisection ranges")
+    components, last_end = {}, 0
+    for row in ranges:
+        first, last = row.get("start"), row.get("end")
+        if (type(first) is not int or type(last) is not int
+                or first != last_end + 1 or last < first):
+            raise ValueError("Expected contiguous inclusive RR LS ranges starting at 1")
+        values = {key: value for key, value in row.items() if key not in ("start", "end")}
+        if not values or (components and values.keys() != components.keys()):
+            raise ValueError("RR components changed within a run")
+        for key, value in values.items():
+            if (not isinstance(value, dict) or set(value) != {"status", "comment", "cause"}
+                    or not all(isinstance(item, str) for item in value.values())):
+                raise ValueError("Expected RR status/comment/cause strings")
+            rows = components.setdefault(key, [])
+            previous = rows[-1] if rows else None
+            if previous and all(previous[name] == item for name, item in value.items()):
+                previous["end"] = last
+            else:
+                rows.append({"start": first, "end": last, **value})
+        last_end = last
+    return components
+
+
 def rr_collect_year(year, session, runs=None):
-    """Keep Collisions verdicts, then cover cached Muon0 with bounded fallbacks."""
+    """Save all RR component LS states, including comments and causes."""
     if runs is None:
         runs = [row["run_number"] for row in cached_runs()
                 if row["dataset"].startswith(f"/Muon0/Run{year}")]
@@ -296,7 +351,15 @@ def rr_collect_year(year, session, runs=None):
                 previous = records.get(row["run_number"])
                 if previous is None or (previous["deleted"] and not row["deleted"]):
                     records[row["run_number"]] = row
-    value = {"runs": sorted(records.values(), key=lambda record: record["run_number"])}
+    records = sorted(records.values(), key=lambda record: record["run_number"])
+    for index, record in enumerate(records, 1):
+        query = {"run_number": record["run_number"], "dataset_name": record["rr_dataset"]}
+        ranges = json_response(session.post(RR+"/lumisections/rr_lumisection_ranges", json=query,
+                                             timeout=60, allow_redirects=False))
+        record["components"] = rr_component_ranges(ranges)
+        if index % 100 == 0 or index == len(records):
+            print(f"RR {year}: {index}/{len(records)} runs", flush=True)
+    value = {"runs": records}
     write_json(metadata_path("rr", year), value)
     return value
 
@@ -318,7 +381,7 @@ def selected_runs(years=None):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("source", choices=("dcs", "oms", "rr", "muon"))
+    parser.add_argument("source", choices=("dcs", "oms", "rr", "muon", "golden"))
     parser.add_argument("--years", type=int, nargs="+")
     parser.add_argument("--runs", type=int, nargs="+", help="OMS run selection")
     args = parser.parse_args()
@@ -331,9 +394,11 @@ def main():
         dcs_collect(args.years or [2023, 2024, 2025, 2026])
     elif args.source == "muon":
         muon_collect(args.years or [2024, 2025, 2026])
+    elif args.source == "golden":
+        golden_collect(args.years or [2024, 2025, 2026])
     elif args.source == "rr":
         session = rr_session()
-        for year in args.years or [2025]:
+        for year in args.years or [2024, 2025, 2026]:
             rr_collect_year(year, session)
     else:
         try:
