@@ -13,6 +13,8 @@ bash runs/all.sh                     # All conditions, grouped and native LS
 bash runs/all.sh 02_json_dcs_rr_muon             # One quality campaign
 bash runs/all.sh 03_json_golden_rr_all           # Golden JSON and RR quality
 bash runs/gmm.sh 01_rr_muon            # Main deviance model only, both LS modes
+bash runs/gmm_16.sh                   # Condition 02: 16-Gaussian deviance and ME normalization, both LS modes
+bash runs/gmm_feat.sh                 # Condition 02: Gaussian-parameter MSE training, raw-deviance scoring
 bash runs/flow_matching.sh            # Flow Matching side experiment, condition 02, both LS modes
 bash runs/flow_matching.sh 01_rr_muon 03_json_golden_rr_all  # Other quality campaigns
 ```
@@ -60,7 +62,8 @@ PU-balanced allocation. Each stricter campaign allocates its remaining eligible
 runs to complexity fitting/evaluation, Train and Validation in 20/5/50/25% ratios.
 Additional ineligible runs enter Test, so final percentages are approximate.
 `common_test` identifies the same independent physical-run holdout in every
-campaign. `confusion_matrix.png` and primary metrics use this common Test.
+campaign. Primary numerical comparison metrics retain this common Test;
+`confusion_matrix.png` uses the complete Test sample, matching the score distribution.
 
 Failed-quality LS inside development runs also enter Test as `same_run_test`.
 Their run contains LS used for development, so their metrics are kept separate
@@ -117,7 +120,28 @@ uv run --locked python -m scripts.select_complexity --campaign 01_rr_muon
 | `01_ae_2feat` | ME mean/std; standardized feature MSE |
 | `02_ae_gmm_mse` | Masked free GMM; Train-bin-normalized Input–Predict MSE |
 | `03_ae_gmm_deviance` | Masked free GMM; raw Input–Predict count deviance |
+| `03-1_ae_gmm_deviance_feat` | Same adaptive Prefits and Masked AE; standardized Gaussian-parameter MSE training, raw histogram-deviance score |
 | `04_ae_gmm_deviance_norm_me` | Train ME-normalized deviance; maximum ME score; no bin weights |
+
+The optional feature-loss comparison changes only training: average squared
+standardized weight/mean/log-width differences within the hidden ME, then average
+over the batch. Validation monitoring averages these errors over observed MEs.
+Prefits, scalers, splits and architecture match 03. Scoring still decodes native
+histograms and takes the maximum raw count deviance, with a newly fitted 95th
+percentile Good Validation threshold. `settings.training_loss` records the
+feature objective; `settings.loss` retains the histogram-scoring contract.
+The experiment does not overwrite the existing `00_ref_score` or 03 model.
+Its `baseline_comparison.csv` compares against the same campaign's original 03
+on identical independent Test intervals, verifying matching splits, basis and scaler.
+
+The separate `03-2_ae_gmm_deviance_16gaussian` and
+`04-2_ae_gmm_deviance_norm_me_16gaussian` comparisons use exactly 16 Gaussians per
+ME instead of the selected counts. They retain the same run splits, Masked AE,
+free weights/means/widths and 95th-percentile threshold policy. The normalized
+variant uses its matching raw 16-Gaussian model as the Train normalization
+reference. Prefits are cached separately from the selected-K experiment and
+reused between the two 16-Gaussian objectives; existing reference scores remain
+unchanged. These optional comparisons are outside `runs/all.sh`.
 
 `05_flow_matching` is a standalone side experiment, outside `runs/all.sh` and
 the AE training/prediction commands. It reuses each selected campaign's physical-run
@@ -159,7 +183,7 @@ The AE hides one ME and predicts it from the others, using hidden layers 64→8�
 and eight visibility indicators. Architectures, losses and calibration procedures
 are shared across quality campaigns. Complexity selection references and the
 final AE's Train-only initialization are separate fitted objects.
-03, 04 and Flow Matching include status summaries for Muon detectors,
+02, 03, 04 and Flow Matching include status summaries for Muon detectors,
 trigger, tracker, JSON masks and pile-up, using only finite Test scores labeled
 Good by that campaign's actual selection: RR Muon for 01, RR Muon + DCS JSON
 for 02, and Golden JSON + all 17 required RR items for 03. These are held-out
@@ -170,7 +194,7 @@ campaign's actual eligibility conditions, not membership in the training split.
 Summary labels such as `RPC Fail` combine all non-GOOD states; individual
 `status_*.png` plots preserve the exact states. Summary conditions may overlap.
 The root `score_over_entries_status.png` and `score_over_ls_status.png` overlay
-RR group masks and `PU < 10 or > 70`. `Other Good` means all 17 listed RR items
+RR group masks and `PU < 10 or > 70`. `All Good` means all 17 listed RR items
 are GOOD throughout the plotted LS interval and PU is available in [10, 70],
 within the campaign-Good Test subset. Each group's
 `summary_*.png` highlights its failures against Others. The groups cover all 17 items:
@@ -191,9 +215,19 @@ drawn Golden → Muon → DCS so smaller overlapping sets remain visible. Their
 cached snapshots are not assumed to be strictly nested. `summary_pileup.png`
 retains the detailed PU/2026C categories. Group counts overlap and must not be added.
 Scatter legends show category names without counts; counts remain in the saved tables.
-Status legends use four columns (at most two rows). Driver legends use three
+The same status, All Good and RR/DCS failure views are available for `00_ref_score`,
+`01_ae_2feat` and `02_ae_gmm_mse`, using their saved MSE scores and thresholds.
+The reference uses its own ME scales and threshold, independently of the source AE.
+No count-deviance diagnostics are added for these models.
+Detailed Trigger, Muon detector, Calorimeter and Tracker summaries use one-row legends.
+Combined status legends use four columns. Driver legends use three
 columns, expanding to four when needed to retain all MEs within two rows;
 Global pT is green and Global phi is cyan.
+For a direct comparison, render `ls_group_1pb` before `ls_no_group`.
+Non-grouped `score_over_*` figures reuse the matching grouped PNG's Score range.
+Entries figures use a logarithmic x range of 0.1–100,000;
+LS figures retain their own Run coordinates.
+Points outside the displayed range remain in the saved predictions and evaluations.
 Entries-versus-score views omit the isolated Run 398647 / LS 36–38 observation
 (four Global Muon eta entries when grouped) for display only. Its scores, LS
 timeline points and evaluation remain included.
@@ -238,8 +272,9 @@ campaign's actual quality requirements:
 Good means all campaign requirements pass. RR failure takes priority over JSON
 failure when both occur. Display `Bad` includes non-GOOD or missing required RR
 states and exclusion from a required JSON; original metadata are preserved.
-03 keeps all 17 required RR items. The confusion matrix retains the independent
-common-Test cohort. Saved numerical evaluations retain their original operational
+03 keeps all 17 required RR items. The confusion matrix uses all Test observations,
+including additional and same-run diagnostic intervals, matching the distribution.
+Saved numerical evaluations retain their original operational
 RR-Muon/DCS labels; plotting does not change stored scores or model thresholds.
 Study CSVs keep `campaign_quality_label` alongside the original operational
 `quality_label` where applicable, so the two classifications can be distinguished.
@@ -248,10 +283,27 @@ Raw deviance/Pearson p-values are diagnostics only: sparse counts, prediction
 error and inter-ME correlations prevent an automatic detector-quality probability
 interpretation. Weighted deviance scores are not chi-square statistics.
 
-`uv run --locked python -m scripts.plotting.slides` writes the two status-slide
-figures to `output/plots/slides/`. Coverage counts use cached native LS with
+`uv run --locked python -m scripts.plotting.slides` writes dataset, LS-selection,
+Gaussian-count selection and Prefit illustrations to `output/plots/slides/`.
+Coverage counts use cached native LS with
 positive Global Muon eta entries and one processing per run; 2025 is the previous
 sample. The quality example shows the saved Validation/Test assignment in run 402472.
+The Prefit figures show cached DiMuon LM, Global Muon eta and pT fits from
+run 397332, LS 1356–1360. The parameter plot uses DiMuon LM: eight Gaussians and
+24 raw features (weights, rescaled-axis means and log-widths). The pT display
+ends at 80 GeV; fitting and normalization retain every native bin.
+They reuse the existing selected-K model; the 16-Gaussian comparison has 384 total features.
+The slide selection axis uses `⟨Deviance⟩` as shorthand for the equal-run mean
+deviance per entry; the underlying selection calculation is unchanged.
+`model_architecture.png` and its SVG show the adaptive Masked GMM AE's feature
+flow: 372 → 64 → 8 → 64 → 372. One hidden ME and its predicted block are highlighted.
+Auxiliary mask flags are omitted from this illustration; the actual first
+linear layer still takes 380 values (372 features plus eight visibility flags).
+`model_objective.png` and its SVG show the separate original-histogram target,
+decoded expected counts and raw count-deviance batch loss. Each training
+observation masks one randomly selected observed ME; inference instead takes the
+maximum over all observed MEs. The observed bin sum scales the predicted shape
+to expected counts; it is not a predicted total or an AE input condition.
 
 ## Files
 
