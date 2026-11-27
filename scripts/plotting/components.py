@@ -192,12 +192,12 @@ def plot_me(row, stem, axis, counts, basis, fitted_weights, predicted_weights, p
     smooth_predict = smooth_predicted_basis*predicted_weights[None, :]
     fig, (fit_ax, predict_ax, diff) = plt.subplots(3, 1, figsize=(13.5, 13), sharex=True,
                                    gridspec_kw={'height_ratios': (3, 3, 1), 'hspace': .04}, layout='constrained')
-    peak = max(smooth_predict.sum(1).max(), np.nanmax(observed) if n else 0,
-               np.nanmax(smooth_prefit.sum(1)) if n else 0)
-    for ax, components, color, name, palette in (
-            (fit_ax, smooth_prefit, '#1874c6', 'Prefit',
+    peak = max(smooth_predict.max(), predicted_sum.max(), np.nanmax(observed) if n else 0,
+               np.nanmax(smooth_prefit) if n else 0, np.nanmax(fit_sum) if n else 0)
+    for ax, components, bin_sum, color, name, palette in (
+            (fit_ax, smooth_prefit, fit_sum, '#1874c6', 'Prefit',
              ('#159947', '#00a878', '#00a6b5', '#087cc5', '#2443b3')),
-            (predict_ax, smooth_predict, '#bc4b37', 'Predict',
+            (predict_ax, smooth_predict, predicted_sum, '#bc4b37', 'Predict',
              ('#dab000', '#f3a000', '#ef7024', '#dc3730', '#b71025'))):
         means = basis['means'] if name == 'Prefit' else predicted_basis['means']
         shades = np.empty(len(means))
@@ -207,8 +207,8 @@ def plot_me(row, stem, axis, counts, basis, fitted_weights, predicted_weights, p
         for k in range(components.shape[1]):
             ax.plot(smooth_x, components[:, k], color=component_colors[k], alpha=.9, linewidth=1.25, linestyle='--',
                     label=f'Gaussian {name.lower()}' if k == 0 else None)
-        ax.plot(smooth_x, components.sum(1), color=color, linewidth=2.1,
-                label=f'Gaussian {name.lower()} sum', zorder=3)
+        ax.stairs(bin_sum, edges, color=color, linewidth=2.1,
+                  label=f'Gaussian {name.lower()} sum', zorder=3)
         ax.set_ylabel('Bin fraction')
         ax.set_ylim(0, peak*1.7 if peak else 1)
         ax.legend(loc='upper right')

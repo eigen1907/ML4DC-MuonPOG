@@ -9,6 +9,7 @@ from matplotlib.collections import PathCollection
 import mplhep as hep
 import numpy as np
 import pandas as pd
+from PIL import Image
 
 from scripts.models.config import CAMPAIGNS, IDS, MAIN_PREDICTIONS, MODEL_MES, OUT
 
@@ -16,6 +17,9 @@ from scripts.models.config import CAMPAIGNS, IDS, MAIN_PREDICTIONS, MODEL_MES, O
 LS_COLORS = {"Good": "#27834b", "DCS-only Bad": "#8056b3", "RR-muon Unknown": "#e69f00",
              "RR-muon Bad": "#c43c3c"}
 LINEAR_SCORE_QUANTILE = .999
+SCORE_MIN = .2
+SCORE_FIGSIZE = (17, 7.5)
+SCORE_POINT_SIZE = 15
 ME_LABELS = {'relPFIso_R03': 'Isolation', 'GlbMuon_Glb_eta': r'Global $\eta$',
              'GlbMuon_Glb_phi': r'Global $\phi$', 'GlbMuon_Glb_pt': r'Global $p_T$',
              'GlbGlbMuon_HM': 'DiMuon HM', 'GlbGlbMuon_LM': 'DiMuon LM',
@@ -94,7 +98,25 @@ def campaign_labels(frame, campaign):
 def save(fig, path):
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    fig.savefig(path, dpi=160, bbox_inches="tight")
+    score_plot = any(part.startswith('score_') for part in path.parts)
+    metadata = {}
+    if any(part.startswith('score_over_') for part in path.parts):
+        ax = fig.axes[0]
+        if 'ls_no_group' in path.parts:
+            reference = Path(*(part if part != 'ls_no_group' else 'ls_group_1pb' for part in path.parts))
+            if reference.is_file():
+                with Image.open(reference) as image:
+                    limits = json.loads(image.info.get('ScoreAxes', 'null'))
+                if limits is not None:
+                    ax.set_ylim(limits['ylim'])
+            if ax.get_xlabel() == 'Entries':
+                if ax.get_xscale() != 'log':
+                    ax.set_xscale('log')
+                ax.set_xlim(.1, 1e5)
+        # Keep the exact displayed limits in the PNG, without a sidecar file.
+        metadata['ScoreAxes'] = json.dumps(dict(xscale=ax.get_xscale(),
+            xlim=ax.get_xlim(), ylim=ax.get_ylim()))
+    fig.savefig(path, dpi=160, bbox_inches=None if score_plot else "tight", metadata=metadata)
     plt.close(fig)
 
 
@@ -108,7 +130,7 @@ def scatter_legend(ax, **kwargs):
     return legend
 
 
-def inside_legend(ax, *, scatter=True, ncol=1, loc='upper right', **kwargs):
+def inside_legend(ax, *, scatter=True, ncol=1, loc='upper right', resize=True, **kwargs):
     """Keep a default-font legend inside the axes, with space above the data."""
     kwargs.pop('bbox_to_anchor', None)
     legend = (scatter_legend(ax, ncol=ncol, loc=loc, **kwargs) if scatter
@@ -121,7 +143,7 @@ def inside_legend(ax, *, scatter=True, ncol=1, loc='upper right', **kwargs):
     width, height = fig.get_size_inches()
     horizontal = max(1., bounds.width/(.94*ax.bbox.width))
     vertical = max(1., bounds.height/(.5*ax.bbox.height))
-    if horizontal > 1 or vertical > 1:
+    if resize and (horizontal > 1 or vertical > 1):
         fig.set_size_inches(width*horizontal, height*vertical)
         fig.canvas.draw()
         bounds = legend.get_window_extent(fig.canvas.get_renderer())
@@ -220,7 +242,7 @@ def _distribution(frame, threshold, path, log=True, *, campaign, label="Test"):
     values = _values(frame, threshold)
     limits = _limits(values, log=log)
     bins = np.geomspace(*limits, 61) if log else np.linspace(*limits, 61)
-    fig, ax = plt.subplots(figsize=(11, 7.5), layout="constrained")
+    fig, ax = plt.subplots(figsize=SCORE_FIGSIZE, layout="constrained")
     labels = campaign_labels(frame, campaign)
     for status, color in campaign_categories(campaign).values():
         selected = values[labels.eq(status)]
@@ -234,7 +256,7 @@ def _distribution(frame, threshold, path, log=True, *, campaign, label="Test"):
     ax.set(xlabel="Score", ylabel="Fraction", xlim=limits)
     if log:
         ax.set_xscale("log")
-    inside_legend(ax, scatter=False, frameon=True, facecolor='white', framealpha=1.)
+    inside_legend(ax, scatter=False, resize=False, frameon=True, facecolor='white', framealpha=1.)
     hep.cms.label(ax=ax, text="Work in Progress", data=True, com=None, rlabel=label)
     save(fig, path)
 
@@ -261,27 +283,27 @@ def label_score_views(frame, threshold, folder, *, campaign, label="Test", timel
     expected = set()
     visible = finite & ((values > 0) if timeline else True)
     for name in ('all', *categories):
-        fig, ax = plt.subplots(figsize=(14, 8.5), layout="constrained")
+        fig, ax = plt.subplots(figsize=SCORE_FIGSIZE, layout="constrained")
         shown = categories if name == 'all' else {name: categories[name]}
         for status, color in shown.values():
             selected = visible & labels.eq(status).to_numpy()
             count = int((finite & labels.eq(status).to_numpy()).sum())
             if name == 'all' and not count:
                 continue
-            ax.scatter(x[selected], values[selected], s=9, color=color, alpha=.9,
+            ax.scatter(x[selected], values[selected], s=SCORE_POINT_SIZE, color=color, alpha=.9,
                        linewidths=0, rasterized=True, label=status)
         if timeline:
             ls_axis(ax, frame)
-            ax.set_ylim(_limits(values, log=True))
+            ax.set_ylim(SCORE_MIN, _limits(values, log=True)[1])
             ax.set_yscale('log')
         else:
             ax.set_xscale('log' if grouped else 'symlog', **({} if grouped else {'linthresh': 1}))
             ax.set_yscale('symlog', linthresh=.01)
-            ax.set(xlabel='Entries', xlim=(x_low, x_high), ylim=(0, y_high))
+            ax.set(xlabel='Entries', xlim=(x_low, x_high), ylim=(SCORE_MIN, y_high))
         ax.set_ylabel('Score')
         ax.axhline(1, color="black", linestyle="--")
         if ax.get_legend_handles_labels()[0]:
-            inside_legend(ax, ncol=2 if name == 'all' else 1)
+            inside_legend(ax, ncol=3, resize=False)
         hep.cms.label(ax=ax, text="Work in Progress", data=True, com=None, rlabel=label)
         filename = name+'.png'
         if name == 'all':
@@ -329,14 +351,14 @@ def driver_score_views(frame, threshold, folder, *, label="Test", me_names=None,
         x_high = max(1, float(entries[selected].max())) if selected.any() else 1
         x_low = .9*float(entries[selected].min()) if grouped and selected.any() else 0
         y_high = max(1.1, float(values[selected].max())) if selected.any() else 1.1
-        fig, ax = plt.subplots(figsize=(14, 9.5), layout='constrained')
+        fig, ax = plt.subplots(figsize=SCORE_FIGSIZE, layout='constrained')
         x = ls_coordinates(frame).to_numpy() if timeline else entries
         for me, name in enumerate(names):
             visible = selected & (driver == me)
             if not visible.any():
                 continue
             short = name.rsplit('__', 1)[-1]
-            ax.scatter(x[visible], values[visible], s=9, alpha=.85, linewidths=0,
+            ax.scatter(x[visible], values[visible], s=SCORE_POINT_SIZE, alpha=.85, linewidths=0,
                        color=ME_COLORS.get(short, plt.get_cmap('tab10')(me)), rasterized=True,
                        label=ME_LABELS.get(short, short))
         if timeline:
@@ -349,10 +371,10 @@ def driver_score_views(frame, threshold, folder, *, label="Test", me_names=None,
             ax.set(xlabel='Entries', xlim=(x_low, x_high))
         ax.set_yscale('symlog', linthresh=.01)
         ax.axhline(1, color='black', linestyle='--')
-        ax.set(ylabel='Score', ylim=(0, y_high))
+        ax.set(ylabel='Score', ylim=(SCORE_MIN, y_high))
         handles, _ = ax.get_legend_handles_labels()
         if handles:
-            inside_legend(ax, ncol=max(3, (len(handles)+1)//2))
+            inside_legend(ax, ncol=max(3, (len(handles)+1)//2), resize=False)
         hep.cms.label(ax=ax, text='Work in Progress', data=True, com=None, rlabel=label)
         axis_name = 'ls' if timeline else 'entries'
         save(fig, folder/f'score_over_{axis_name}_driver.png')
@@ -407,11 +429,8 @@ def plot_stage(scores, history, threshold, folder, *, me_names=None, me_scales=N
     for suffix in ('', '_log'):
         (folder/'score_over_ls'/f'test{suffix}.png').unlink(missing_ok=True)
         (folder/'score'/f'distributions{suffix}.png').unlink(missing_ok=True)
-    if 'common_test' not in test:
-        raise ValueError('Test predictions must preserve the common physical-run holdout flag')
-    common = test.loc[test.common_test]
-    confusion_view(common, threshold, folder / "confusion_matrix.png",
-                   campaign=campaign, label=label.replace('Test', 'Common Test', 1))
+    confusion_view(test, threshold, folder / "confusion_matrix.png",
+                   campaign=campaign, label=label)
     (folder / "confusion_matrix_additional.png").unlink(missing_ok=True)
     label_score_views(test, threshold, folder/'score_over_entries_label', campaign=campaign, label=label)
     label_score_views(test, threshold, folder/'score_over_ls_label', campaign=campaign, label=label, timeline=True)

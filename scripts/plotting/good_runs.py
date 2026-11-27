@@ -16,10 +16,11 @@ import numpy as np
 import pandas as pd
 import torch
 
-from scripts.models.config import MAIN_PREDICTIONS, OUT, PU_COVERAGE_SPLIT_POLICY, RR_DATA
-from scripts.models.core import load_checkpoint, score_terms
+from scripts.models.config import MAIN_PREDICTIONS, OUT, PU_COVERAGE_SPLIT_POLICY, REFERENCE_SCORE, RR_DATA
+from scripts.models.core import load_checkpoint, normalized_max, score_terms
 from scripts.plotting.scores import (quality_labels, campaign_labels, save, inside_legend,
-                                     ls_axis, ls_coordinates, entries_plot_mask)
+                                     ls_axis, ls_coordinates, entries_plot_mask, SCORE_MIN,
+                                     SCORE_FIGSIZE, SCORE_POINT_SIZE)
 
 
 COMPONENTS = {'muon': 'muon-muon', 'rpc': 'rpc-rpc', 'gem': 'gem-gem', 'dt': 'dt-dt', 'csc': 'csc-csc',
@@ -227,13 +228,21 @@ RR_SUMMARY_GROUPS = {
     'calorimeter': ('Calorimeter Fail', ('ecal', 'hcal'), '#222222'),
     'lumi': ('Lumi Fail', ('lumi',), '#8c564b'),
 }
+RR_SUMMARY_DETAILS = {
+    'trigger': (('hlt', 'HLT Fail', '#cc79a7'), ('hlt_muons', 'HLT Muon Fail', '#d89037'),
+                ('l1t', 'L1T Fail', '#332288'), ('l1mu', 'L1T Muon Fail', '#56b4e9')),
+    'muon_detector': (('dt', 'DT Fail', '#0072b2'), ('csc', 'CSC Fail', '#e69f00'),
+                      ('rpc', 'RPC Fail', '#d62728'), ('gem', 'GEM Fail', '#cc79a7')),
+    'calorimeter': (('ecal', 'ECAL Fail', '#0072b2'), ('hcal', 'HCAL Fail', '#d55e00')),
+    'tracker': (('pixel', 'Pixel Fail', '#0072b2'), ('strip', 'Strip Fail', '#e69f00'),
+                ('tracking', 'Tracking Fail', '#7b2cbf')),
+}
 
 
 def scatter_axes(scores, *, sample='Test Good', grouped=True, axis_frame=None):
-    fig, ax = plt.subplots(figsize=(14, 9), layout='constrained')
+    fig, ax = plt.subplots(figsize=SCORE_FIGSIZE, layout='constrained')
     positive = np.r_[np.asarray(scores)[np.asarray(scores) > 0], 1.]
-    ax.set(yscale='log', ylabel='Score',
-           ylim=(min(.03, positive.min()/1.3), max(1.3, positive.max()*1.3)))
+    ax.set(yscale='log', ylabel='Score', ylim=(SCORE_MIN, max(1.3, positive.max()*1.3)))
     if axis_frame is None:
         ax.set(xscale='log', xlabel='Entries')
         ax.xaxis.set_minor_formatter(NullFormatter())
@@ -250,6 +259,7 @@ def context_plot(good, masks, folder, name, *, grouped, axis_frame):
 
     Summary masks may overlap. Individual status plots retain exact RR states.
     """
+    detailed = name.removeprefix('summary_') in RR_SUMMARY_DETAILS
     for timeline in (False, True):
         visible = pd.Series(True, index=good.index) if timeline else entries_plot_mask(good)
         fig, ax = scatter_axes(good.loc[visible, 'score'], grouped=grouped,
@@ -257,13 +267,16 @@ def context_plot(good, masks, folder, name, *, grouped, axis_frame):
         x = ls_coordinates(axis_frame).reindex(good.index) if timeline else good.eta_entries
         for label, mask, color in masks:
             rows = good.loc[mask & visible]
-            if rows.empty:
+            if rows.empty and not detailed:
                 continue
-            ax.scatter(x.loc[rows.index], rows.score, s=10, alpha=.85, linewidths=0,
+            ax.scatter(x.loc[rows.index], rows.score, s=SCORE_POINT_SIZE, alpha=.85, linewidths=0,
                        color=color, rasterized=True, label=label)
-        inside_legend(ax, ncol=4)
+        inside_legend(ax, ncol=len(masks) if detailed else 4, resize=False)
         destination = folder/('score_over_ls_status' if timeline else 'score_over_entries_status')
-        path = folder/(destination.name+'.png') if name == 'summary_all' else destination/(name+'.png')
+        if name == 'summary_good':
+            path = folder/('score_over_ls_status_good.png' if timeline else 'score_over_entries_good.png')
+        else:
+            path = folder/(destination.name+'.png') if name == 'summary_all' else destination/(name+'.png')
         save(fig, path)
 
 
@@ -276,6 +289,34 @@ def scatter(good, labels, folder, name, *, grouped=True, axis_frame=None):
     masks = [(f'{DISPLAY_NAMES[name]} {state}', labels.eq(state),
               colors.get(state, '#9467bd')) for state in states]
     context_plot(good, masks, folder, 'status_'+name, grouped=grouped, axis_frame=axis_frame)
+
+
+def rr_muon_bad_view(frame, threshold, folder, *, grouped):
+    """Show DCS failures separately from actual or undecided Muon RR labels."""
+    test = frame.loc[frame.split.eq('test')]
+    statuses = test.rr_muon_status.fillna('MISSING')
+    dcs_bad = statuses.eq('GOOD') & ~test.dcs_pass.fillna(False).astype(bool)
+    rows = test.loc[(statuses.ne('GOOD') | dcs_bad) & np.isfinite(test.anomaly_score)].copy()
+    if rows.empty:
+        return
+    rows['score'] = rows.anomaly_score/threshold
+    rows['rr_muon_status'] = statuses.loc[rows.index]
+    colors = {'BAD': '#c43c3c', 'NOTSET': '#e69f00', 'MISSING': '#00a6a6'}
+    states = sorted(rows.loc[rows.rr_muon_status.ne('GOOD'), 'rr_muon_status'].unique(),
+                    key=lambda state: STATE_ORDER.index(state) if state in STATE_ORDER else len(STATE_ORDER))
+    fig, ax = scatter_axes(rows.score, sample='Test', grouped=grouped, axis_frame=test)
+    x = ls_coordinates(test).reindex(rows.index)
+    dcs_rows = rows.loc[rows.rr_muon_status.eq('GOOD')]
+    if not dcs_rows.empty:
+        ax.scatter(x.loc[dcs_rows.index], dcs_rows.score, s=SCORE_POINT_SIZE, alpha=.9,
+                   linewidths=0, rasterized=True, color='#8056b3', label='DCS JSON Bad')
+    for state in states:
+        selected = rows.loc[rows.rr_muon_status.eq(state)]
+        ax.scatter(x.loc[selected.index], selected.score, s=SCORE_POINT_SIZE, alpha=.9,
+                   linewidths=0, rasterized=True, color=colors.get(state, '#7b2cbf'),
+                   label=f'RR Muon {state}')
+    inside_legend(ax, ncol=len(states)+int(not dcs_rows.empty), resize=False)
+    save(fig, folder/'score_over_ls_status_bad.png')
 
 
 def training_conditions(campaign, good, statuses):
@@ -329,6 +370,10 @@ def context_views(good, statuses, pileup, folder, tables, *, grouped, axis_frame
     groups = summary_groups(statuses)
     summaries = {key: [('Others', ~mask, '#aaaaaa'), (label, mask, color)]
                  for key, (label, mask, color) in groups.items()}
+    for category, components in RR_SUMMARY_DETAILS.items():
+        masks = [(label, statuses[name+'_status'].ne('Good'), color)
+                 for name, label, color in components]
+        summaries[category] = [('Others', ~groups[category][1], '#aaaaaa')]+masks
     # PU is drawn first; RR failures and Muon reconstruction remain visible on top.
     order = ('calorimeter', 'lumi', 'tracker', 'egamma', 'jetmet',
              'trigger', 'muon_detector', 'muon_reco')
@@ -337,7 +382,8 @@ def context_views(good, statuses, pileup, folder, tables, *, grouped, axis_frame
         highlighted.append(('PU unavailable', pileup.isna(), '#00a6a6'))
     highlighted.extend(groups[key] for key in order)
     any_failed = np.logical_or.reduce([mask.to_numpy(bool) for _, mask, _ in highlighted])
-    summaries['all'] = [('Other Good', ~any_failed, '#228833')]+highlighted
+    summaries['all'] = [('All Good', ~any_failed, '#228833')]+highlighted
+    summaries['good'] = summaries['all'][:1]
     # The masks are independent: cached certification snapshots need not be nested.
     summaries['json'] = [
         ('Others', good.dcs_pass & good.muon_json_pass & good.golden_json_pass, '#aaaaaa'),
@@ -463,6 +509,7 @@ def context_study(source, good, *, grouped, ls_quality, axis_frame, campaign, th
                   axis_frame=axis_frame, campaign=campaign, ls_quality=ls_quality)
     for name in DISPLAY_NAMES:
         scatter(plotted, statuses[name+'_status'], folder, name, grouped=grouped, axis_frame=axis_frame)
+    rr_muon_bad_view(axis_frame, threshold, folder, grouped=grouped)
     return folder, tables, selected
 
 
@@ -528,14 +575,28 @@ def main():
     metadata = json.loads((source/'metrics.json').read_text())
     if metadata.get('experiment') == '05_flow_matching':
         return flow_study(source, metadata)
-    _, saved, checkpoint = load_checkpoint(source/metadata['checkpoint'])
-    if saved['score_mode'] not in ('deviance_max', 'norm_deviance_mean', 'norm_me_deviance_max'):
-        raise ValueError('This study requires raw max, ME-normalized max or ME/bin-normalized mean deviance')
+    spec, saved, checkpoint = load_checkpoint(source/metadata['checkpoint'])
+    reference_model = metadata.get('experiment') == REFERENCE_SCORE
+    if reference_model:
+        reference = pd.read_csv(source/'scales.csv')
+        if reference.ME.tolist() != saved['me_names']:
+            raise ValueError('Reference ME order differs from its source checkpoint')
+        # The checkpoint supplies the Train template, not the reference score's threshold.
+        saved = dict(saved, threshold=metadata['threshold'])
+    feature_model = spec.KIND == 'moments' and saved['score_mode'] == 'mean'
+    mse_model = (spec.KIND == 'gmm' and saved['score_mode'] == 'loss_norm_max'
+                 and saved['settings']['loss'] == 'input_histogram_mse')
+    if not (reference_model or feature_model or mse_model) and saved['score_mode'] not in ('deviance_max', 'norm_deviance_mean', 'norm_me_deviance_max'):
+        raise ValueError('This study requires a mean/std AE or a supported GMM model')
+    mean_aggregation = feature_model or saved['score_mode'] == 'norm_deviance_mean'
     grouped = bool(saved.get('ls_grouping'))
     protected = {path: hashlib.sha256(path.read_bytes()).hexdigest()
                  for path in (checkpoint, source/'scores.parquet', source/'metrics.json')}
-    if protected[checkpoint] != metadata['checkpoint_sha256']:
+    checkpoint_hash = metadata['source_checkpoint_sha256' if reference_model else 'checkpoint_sha256']
+    if protected[checkpoint] != checkpoint_hash:
         raise ValueError('Prediction metadata refers to another checkpoint')
+    if reference_model and protected[source/'scores.parquet'] != metadata['scores_sha256']:
+        raise ValueError('Reference scores differ from the saved snapshot')
     frame = pd.read_parquet(source/'scores.parquet')
     if not grouped:
         from scripts.data.grouping import _recorded_luminosity
@@ -546,7 +607,13 @@ def main():
     good = good.loc[np.isfinite(good.anomaly_score)]
     good['score'] = good.anomaly_score/saved['threshold']
     terms = good[[f'term_{me}' for me in range(len(saved['me_names']))]].to_numpy(float)
-    np.testing.assert_allclose(score_terms(terms, saved), good.anomaly_score, rtol=1e-12, atol=1e-12)
+    if reference_model:
+        scales = reference.normal_MSE_q975.to_numpy(float)
+        np.testing.assert_allclose(normalized_max(terms, scales), good.anomaly_score, rtol=1e-12, atol=1e-12)
+        terms = terms/scales
+        good[[f'term_{me}' for me in range(len(saved['me_names']))]] = terms
+    else:
+        np.testing.assert_allclose(score_terms(terms, saved), good.anomaly_score, rtol=1e-12, atol=1e-12)
     good['driver_me_index'] = np.nanargmax(terms, axis=1)
     good['driver_ME'] = [saved['me_names'][me] for me in good.driver_me_index]
     order = np.argsort(np.where(np.isfinite(terms), terms, -np.inf), axis=1)
@@ -556,18 +623,19 @@ def main():
     good['runner_up_score'] = runner_up/saved['threshold']
     good['runner_up_ratio_to_driver'] = runner_up/terms[np.arange(len(good)), good.driver_me_index]
     drivers = good.driver_me_index.to_numpy()
-    native_counts = good[[f'native_count_{me}' for me in range(len(saved['me_names']))]].to_numpy(float)
-    good['driver_native_count'] = native_counts[np.arange(len(good)), drivers]
-    raw_prefix = 'raw_term' if saved['settings'].get('loss_normalization') in ('me', 'me_bin') else 'term'
-    raw = good[[f'{raw_prefix}_{me}' for me in range(len(saved['me_names']))]].to_numpy(float)
-    good['driver_deviance_per_count'] = raw[np.arange(len(good)), drivers]/good.driver_native_count
-    if saved['score_mode'] == 'norm_deviance_mean':
+    if not (reference_model or feature_model or mse_model):
+        native_counts = good[[f'native_count_{me}' for me in range(len(saved['me_names']))]].to_numpy(float)
+        good['driver_native_count'] = native_counts[np.arange(len(good)), drivers]
+        raw_prefix = 'raw_term' if saved['settings'].get('loss_normalization') in ('me', 'me_bin') else 'term'
+        raw = good[[f'{raw_prefix}_{me}' for me in range(len(saved['me_names']))]].to_numpy(float)
+        good['driver_deviance_per_count'] = raw[np.arange(len(good)), drivers]/good.driver_native_count
+    if mean_aggregation:
         good['driver_contribution_percent'] = 100*terms[np.arange(len(good)), drivers]/np.nansum(terms, axis=1)
     folder, tables, selected = context_study(source, good, grouped=grouped,
         axis_frame=frame.loc[frame.split.eq('test')], campaign=metadata['campaign'],
         threshold=saved['threshold'],
         ls_quality=saved.get('split_policy') == PU_COVERAGE_SPLIT_POLICY)
-    if saved['score_mode'] == 'norm_deviance_mean':
+    if mean_aggregation:
         contribution_tables(good, saved, tables)
     else:
         max_driver_tables(good, saved, tables)

@@ -31,10 +31,11 @@ for name in 01_ae_2feat 03_ae_gmm_deviance 02_ae_gmm_mse 04_ae_gmm_deviance_norm
                 else
                     bash runs/plotting/scores.sh --input "output/predict/$relative/$name"
                 fi
-                if [[ "$name" == 03_ae_gmm_deviance || "$name" == 04_ae_gmm_deviance_norm_me ]]; then
+                if [[ "$name" == 01_ae_2feat || "$name" == *_ae_gmm* ]]; then
                     bash runs/plotting/good_runs.sh --input "output/predict/$relative/$name"
                 fi
                 if [[ "$name" == 03_ae_gmm_deviance ]]; then
+                    bash runs/plotting/good_runs.sh --input "output/predict/$relative/00_ref_score"
                     bash runs/plotting/coverage.sh --input "output/dataset/$relative"
                 fi
             ) > "output/logs/$relative/$name.log" 2>&1
