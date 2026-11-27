@@ -13,9 +13,9 @@ from scipy.stats import chi2
 from scripts.data.dials import apply_quality_splits, fingerprint, load_dataset, matching_cached_rows, select_mes
 from scripts.data.grouping import grouping_scope, replay_grouping
 from scripts.models.config import (CAMPAIGNS, DEFAULT_CAMPAIGN, DIALS, GMM_MSE, GMM_DEVIANCE,
-                                   GMM_ME_NORM_DEVIANCE, IDS, OUT,
+                                   GMM_ME_NORM_DEVIANCE, GMM_FEATURE_DEVIANCE, GMM_16_DEVIANCE, GMM_16_ME_NORM_DEVIANCE, IDS, OUT,
                                    REFERENCE_SCORE, MAIN_PREDICTIONS, output_scope)
-from scripts.models.core import NORMALIZATION_QUANTILE, THRESHOLD_QUANTILE, load_checkpoint, normalized_max, score_terms
+from scripts.models.core import NORMALIZATION_QUANTILE, THRESHOLD_QUANTILE, load_checkpoint, model_spec, normalized_max, score_terms
 from scripts.plotting.scores import history_for, plot_stage, quality_labels
 
 
@@ -145,10 +145,13 @@ def paired_summary(frame, baseline, cut, baseline_cut):
 
 def compare_baseline(source, metadata, frame, saved):
     """Keep the original campaign immutable; never recalibrate on paired Test."""
-    if saved['campaign'] == DEFAULT_CAMPAIGN:
+    feature_comparison = saved['experiment'] == GMM_FEATURE_DEVIANCE
+    campaign = saved['campaign'] if feature_comparison else DEFAULT_CAMPAIGN
+    experiment = GMM_DEVIANCE if feature_comparison else saved['experiment']
+    if saved['campaign'] == DEFAULT_CAMPAIGN and not feature_comparison:
         return
-    scope = output_scope(grouping_scope(saved.get('ls_grouping')), campaign=DEFAULT_CAMPAIGN)
-    baseline = OUT/'predict'/scope/saved['experiment']
+    scope = output_scope(grouping_scope(saved.get('ls_grouping')), campaign=campaign)
+    baseline = OUT/'predict'/scope/experiment
     paths = (baseline/'metrics.json', baseline/'scores.parquet')
     status_path = source/'baseline_comparison.json'
     if not all(path.is_file() for path in paths):
@@ -160,12 +163,18 @@ def compare_baseline(source, metadata, frame, saved):
     record = json.loads(paths[0].read_text())
     _, original, checkpoint = load_checkpoint(baseline/record['checkpoint'])
     protected = {path: sha256(path) for path in (*paths, checkpoint)}
-    if (record.get('campaign') != DEFAULT_CAMPAIGN or original['campaign'] != DEFAULT_CAMPAIGN
-            or record['experiment'] != saved['experiment'] or original['experiment'] != saved['experiment']
+    if (record.get('campaign') != campaign or original['campaign'] != campaign
+            or record['experiment'] != experiment or original['experiment'] != experiment
             or record['quantile'] != saved['quantile'] or original['quantile'] != saved['quantile']
             or record['checkpoint_sha256'] != protected[checkpoint]
             or record['threshold'] != original['threshold']):
         raise ValueError('Baseline predictions do not match the frozen experiment and calibration')
+    if feature_comparison:
+        if (original['signature'] != saved['signature'] or original['run_split'] != saved['run_split']
+                or original['basis_sha256'] != saved['basis_sha256']):
+            raise ValueError('Feature-loss comparison requires the same data, splits and Prefits')
+        np.testing.assert_array_equal(original['scaler'].mean_, saved['scaler'].mean_)
+        np.testing.assert_array_equal(original['scaler'].scale_, saved['scaler'].scale_)
     old = pd.read_parquet(paths[1])
     blind = set(frame.loc[frame.split.eq('test') & frame.common_test, 'run_number'])
     for name, model in (('new', saved), ('baseline', original)):
@@ -242,11 +251,12 @@ def validate_weighted_deviance(saved, frame, terms, checkpoint=None):
     info = saved['loss_normalization']
     train = np.flatnonzero(frame.split.eq('train'))
     mode = saved['settings'].get('loss_normalization')
+    reference_experiment = getattr(model_spec(saved['experiment']), 'REFERENCE_EXPERIMENT', GMM_DEVIANCE)
     reference = ('Frozen 03 Good Train whole-ME deviance' if mode == 'me'
                  else 'Frozen 03 Good Train deviance contributions')
     if (mode not in ('me', 'me_bin') or info['mode'] != mode
             or info['reference'] != reference
-            or info['source_experiment'] != GMM_DEVIANCE
+            or info['source_experiment'] != reference_experiment
             or info['quantile'] != NORMALIZATION_QUANTILE
             or info['training_observations'] != len(train)
             or info['training_rows_sha256'] != hashlib.sha256(train.astype('<i8').tobytes()).hexdigest()
@@ -255,12 +265,12 @@ def validate_weighted_deviance(saved, frame, terms, checkpoint=None):
         raise ValueError('Expected frozen Good-Train deviance normalization provenance')
     source = Path(info['source_checkpoint'])
     if checkpoint is not None:
-        adjacent = Path(checkpoint).parent.parent/GMM_DEVIANCE/'model.pt'
+        adjacent = Path(checkpoint).parent.parent/reference_experiment/'model.pt'
         if adjacent.is_file():
             source = adjacent
     if not source.is_file():
         scope = output_scope(grouping_scope(saved.get('ls_grouping')), campaign=saved['campaign'])
-        source = OUT/'model'/scope/GMM_DEVIANCE/'model.pt'
+        source = OUT/'model'/scope/reference_experiment/'model.pt'
     digest = info['source_checkpoint_sha256']
     if (not isinstance(digest, str) or len(digest) != 64
             or any(char not in '0123456789abcdef' for char in digest)):
@@ -269,7 +279,7 @@ def validate_weighted_deviance(saved, frame, terms, checkpoint=None):
         if sha256(source) != digest:
             raise ValueError('Normalization source checkpoint has changed')
         _, original, _ = load_checkpoint(source)
-        if (original['experiment'] != GMM_DEVIANCE or original['signature'] != saved['signature']
+        if (original['experiment'] != reference_experiment or original['signature'] != saved['signature']
                 or original['run_split'] != saved['run_split']
                 or original['basis_sha256'] != saved['basis_sha256']):
             raise ValueError('Normalization source uses another Train cohort or basis')
@@ -474,13 +484,18 @@ def main():
     if spec.KIND == 'gmm':
         selection = saved['complexity_selection']
         counts = [len(item['weights']) for item in saved['basis']]
+        fixed = getattr(spec, 'COMPONENTS', None)
+        expected = selection['components'] if fixed is None else [fixed]*len(saved['me_names'])
         if (saved['campaign'] not in CAMPAIGNS or selection['campaign'] != saved['campaign']
                 or selection['me_names'] != saved['me_names']
-                or selection['components'] != counts):
+                or expected != counts
+                or (fixed is not None and (selection.get('component_policy') != 'fixed_per_me'
+                                          or selection.get('applied_components') != counts))):
             raise ValueError('Selected Gaussian counts differ from the saved campaign')
         settings['components'] = counts
-    modes = {GMM_MSE: 'loss_norm_max', GMM_DEVIANCE: 'deviance_max',
-             GMM_ME_NORM_DEVIANCE: 'norm_me_deviance_max'}
+    modes = {GMM_MSE: 'loss_norm_max', GMM_DEVIANCE: 'deviance_max', GMM_FEATURE_DEVIANCE: 'deviance_max',
+             GMM_ME_NORM_DEVIANCE: 'norm_me_deviance_max',
+             GMM_16_DEVIANCE: 'deviance_max', GMM_16_ME_NORM_DEVIANCE: 'norm_me_deviance_max'}
     mode = modes.get(spec.NAME)
     if (spec.KIND != 'gmm' or mode is None
             or metadata.get('experiment') != spec.NAME
@@ -516,7 +531,8 @@ def main():
         source/'summary.csv', index=False)
     plot_stage(frame, history_for(checkpoint), cut, OUT/'plots'/scope/spec.NAME,
                me_names=saved['me_names'], me_scales=saved['me_scales'])
-    reference_scores(source, metadata, frame, saved, checkpoint, scope)
+    if getattr(spec, 'CREATE_REFERENCE', True) and getattr(spec, 'COMPONENTS', None) is None:
+        reference_scores(source, metadata, frame, saved, checkpoint, scope)
     compare_baseline(source, metadata, frame, saved)
     for path, digest in protected.items():
         if sha256(path) != digest:

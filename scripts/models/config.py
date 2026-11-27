@@ -47,7 +47,10 @@ REFERENCE_SCORE = "00_ref_score"
 TWO_FEATURE_AE = "01_ae_2feat"
 GMM_MSE = "02_ae_gmm_mse"
 GMM_DEVIANCE = "03_ae_gmm_deviance"
+GMM_FEATURE_DEVIANCE = "03-1_ae_gmm_deviance_feat"
 GMM_ME_NORM_DEVIANCE = "04_ae_gmm_deviance_norm_me"
+GMM_16_DEVIANCE = "03-2_ae_gmm_deviance_16gaussian"
+GMM_16_ME_NORM_DEVIANCE = "04-2_ae_gmm_deviance_norm_me_16gaussian"
 MAIN_EXPERIMENT = GMM_DEVIANCE
 DEFAULT_LS_MODE = "ls_group_1pb"
 MAIN_PREDICTIONS = OUT / "predict" / DEFAULT_CAMPAIGN / DEFAULT_LS_MODE / MAIN_EXPERIMENT
@@ -55,7 +58,10 @@ EXPERIMENTS = {
     TWO_FEATURE_AE: "Mean/std AE using signed eta; no external model inputs",
     GMM_MSE: "Masked GMM AE with selected component counts with bin-normalized Input–Predict MSE",
     GMM_DEVIANCE: "Masked GMM AE with selected component counts with Input–Predict count deviance loss and score",
+    GMM_FEATURE_DEVIANCE: "Masked GMM AE trained on standardized Gaussian-parameter MSE and scored with raw histogram deviance",
     GMM_ME_NORM_DEVIANCE: "Masked GMM AE with selected component counts with frozen Good-Train ME-normalized deviance; no bin weights",
+    GMM_16_DEVIANCE: "Masked GMM AE with 16 Gaussians per ME and raw Input–Predict count deviance",
+    GMM_16_ME_NORM_DEVIANCE: "Masked GMM AE with 16 Gaussians per ME and frozen whole-ME deviance normalization",
 }
 
 

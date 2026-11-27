@@ -75,9 +75,12 @@ def fit_network(inputs, masks, owners, train, monitor, spec, *, scaler=None,
         observed = masks[rows][:, starts].to(device)
 
         def residual(predicted, me, selected):
+            columns = blocks[me]
+            if settings.get('training_loss') == 'gaussian_feature_mse':
+                # Each selected ME contributes its mean error, irrespective of K.
+                return (predicted[:, columns]-values[selected][:, columns]).square().mean(1)
             from scripts.models.histogram_statistics import deviance
 
-            columns = blocks[me]
             raw = predicted[:, columns]*scale[columns] + mean[columns]
             actual = native_counts[me][rows[selected.cpu().numpy()]].to(device=device, dtype=torch.float32)
             decoded = probabilities_torch(raw, basis[me])
@@ -125,6 +128,8 @@ def fit_network(inputs, masks, owners, train, monitor, spec, *, scaler=None,
         history['loss'] = 'Hidden-ME Input–Predict deviance; Good Train ME-normalized'
     elif loss_scales is not None:
         history['loss'] = 'Hidden-ME Input–Predict histogram MSE; Train bin-normalized'
+    if settings.get('training_loss') == 'gaussian_feature_mse':
+        history['loss'] = 'Hidden-ME standardized Gaussian-parameter MSE'
     best, state, stale = float('inf'), None, 0
     for epoch in range(1, settings['epochs'] + 1):
         model.train()
@@ -177,22 +182,23 @@ def fit(dataset, context, spec, *, basis=None, normalization=None):
     if spec.KIND == 'gmm':
         from scripts.models.shared_gaussian import basis_fingerprint, fit_basis
 
+        reference_experiment = getattr(spec, 'REFERENCE_EXPERIMENT', GMM_DEVIANCE)
         if settings.get('loss_normalization') in ('me_bin', 'me'):
             from scripts.models.preprocessing import _prefit_controls
 
             scope = output_scope(grouping_scope(dataset.get('ls_grouping')), campaign=dataset['campaign'])
-            source = OUT/'model'/scope/GMM_DEVIANCE/'model.pt'
+            source = OUT/'model'/scope/reference_experiment/'model.pt'
             if not source.is_file():
-                raise FileNotFoundError(f'Train 03 for this LS mode before fitting normalized deviance: {source}')
+                raise FileNotFoundError(f'Train {reference_experiment} for this LS mode before fitting normalized deviance: {source}')
             source_spec, baseline, source = load_checkpoint(source)
-            if (source_spec.NAME != GMM_DEVIANCE or baseline['signature'] != context['signature'] or baseline['run_split'] != dataset['run_split']
+            if (source_spec.NAME != reference_experiment or baseline['signature'] != context['signature'] or baseline['run_split'] != dataset['run_split']
                     or baseline['me_names'] != dataset['me_names']
                     or _prefit_controls(baseline['settings'], True) != _prefit_controls(settings, True)
                     or any(baseline['settings'][key] != settings[key] for key in ('components', 'scale_floor_bins'))):
-                raise ValueError('Train the matching 03 deviance model before estimating normalization')
+                raise ValueError('Train the matching raw deviance model before estimating normalization')
             basis = baseline['basis']
         if basis is None and dataset.get('campaign'):
-            source = (OUT/'model'/output_scope(grouping_scope(dataset.get('ls_grouping')), campaign=dataset['campaign'])/GMM_DEVIANCE/'model.pt')
+            source = (OUT/'model'/output_scope(grouping_scope(dataset.get('ls_grouping')), campaign=dataset['campaign'])/reference_experiment/'model.pt')
             if source.is_file():
                 _, baseline, _ = load_checkpoint(source)
                 if (baseline['signature'] != context['signature'] or baseline['run_split'] != dataset['run_split']
@@ -312,7 +318,7 @@ def fit(dataset, context, spec, *, basis=None, normalization=None):
                 quantile=NORMALIZATION_QUANTILE,
                 numerical_floor=records[0]['numerical_floor'],
                 source_checkpoint=str(source), source_checkpoint_sha256=source_sha,
-                source_experiment=GMM_DEVIANCE, training_observations=len(train),
+                source_experiment=reference_experiment, training_observations=len(train),
                 training_rows_sha256=hashlib.sha256(train.astype('<i8').tobytes()).hexdigest(), per_me=records))
         if mode == 'me_bin':
             saved['loss_scales'] = loss_scales
@@ -358,8 +364,15 @@ def main():
         raise ValueError('PU coverage requires Gaussian-selection samples covering each populated PU bin')
     dataset['complexity_selection'] = manifest
     if spec.KIND == 'gmm':
+        fixed = getattr(spec, 'COMPONENTS', None)
+        components = manifest['components'] if fixed is None else [fixed]*len(dataset['me_names'])
+        if fixed is not None:
+            # Retain the scan as provenance without claiming its selected K was applied.
+            dataset['complexity_selection'] = dict(manifest, component_policy='fixed_per_me',
+                                                   applied_components=components)
         spec = SimpleNamespace(NAME=spec.NAME, KIND=spec.KIND, build_model=spec.build_model,
-                               SETTINGS=dict(spec.SETTINGS, components=manifest['components']))
+                               REFERENCE_EXPERIMENT=getattr(spec, 'REFERENCE_EXPERIMENT', GMM_DEVIANCE),
+                               SETTINGS=dict(spec.SETTINGS, components=components))
     if args.ls_mode == 'ls_group_1pb':
         dataset = group_lumisections(dataset, min_recorded_lumi=1.)
     relative = output_scope(args.ls_mode, campaign=args.campaign) / spec.NAME
