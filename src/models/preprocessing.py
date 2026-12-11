@@ -8,7 +8,8 @@ from zipfile import BadZipFile
 
 import numpy as np
 
-from src.config import PREFIT_OUT, PU_COVERAGE_SPLIT_POLICY, SEED
+from src.config import PREFIT_OUT, SEED, SPLIT_POLICY
+from src.dataset.loader import _moments
 
 
 def standardized_inputs(features, mask, scaler):
@@ -164,44 +165,14 @@ def _cached_prefit(dataset, basis, settings, free, identity=None):
     return result
 
 
-def _moments(counts, low, high, order=2):
-    """Bin-center moments on the signed native axis, rescaled affinely to 0–1.
-
-    Eta is not folded: opposite detector hemispheres remain distinguishable.
-    The third feature is population skewness. Empty or zero-variance
-    histograms use zero for undefined skewness, following the empty-histogram
-    mean/std convention. No bias or low-statistics correction is applied.
-    """
-    if order not in (2, 3):
-        raise ValueError('Expected two or three moments per ME')
-    low, high = float(low), float(high)
-    edges = np.linspace(low, high, counts.shape[1] + 1, dtype=np.float32)
-    centers = (edges[:-1] + edges[1:]) / 2
-    positions = (centers - low) / (high - low)
-    counts = counts.astype(np.float64)
-    totals = counts.sum(axis=1)
-    weights = np.divide(counts, totals[:, None], out=np.zeros_like(counts), where=totals[:, None] > 0)
-    mean = weights @ positions
-    std = np.sqrt((weights * (positions - mean[:, None]) ** 2).sum(axis=1))
-    moments = [mean, std]
-    if order > 2:
-        valid = std > 0
-        centered = np.divide(positions - mean[:, None], std[:, None],
-                             out=np.zeros_like(weights), where=valid[:, None])
-        squared = centered * centered
-        moments.append((weights * squared * centered).sum(axis=1))
-    return np.column_stack(moments)
-
-
-
 def training_context(dataset):
     """Select Good Train/Validation observations and preserve independent Test flags."""
-    from src.dataset.dials import fingerprint, validation_roles
+    from src.dataset.splits import fingerprint, validation_roles
 
     frame = dataset['frame'].copy()
-    policy = PU_COVERAGE_SPLIT_POLICY
+    policy = SPLIT_POLICY
     if dataset.get('split_policy') != policy:
-        raise ValueError('Expected the PU-balanced physical-run split')
+        raise ValueError('Expected the active physical-run split policy')
     if not frame.eta_entries.gt(0).all():
         raise ValueError('Zero eta-entry LS must be excluded from ML observations')
     reserved = frame.split.isin(('complexity_fit', 'complexity_evaluate', 'train', 'validation'))

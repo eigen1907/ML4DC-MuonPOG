@@ -9,11 +9,13 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from src.config import (CAMPAIGNS, DATASET_OUT, DEFAULT_CAMPAIGN, DIALS, EXCLUDE_LOW_PU_JSON,
-                        EXCLUDED_ERAS, EXCLUDED_LOW_PU_RUNS, LS_MODES, MODEL_MES, OMS_DATA,
-                        PROMPT_RECO_PATTERN, SEED, SPLIT_POLICY, cached_runs, dials_folder)
-from src.dataset.dials import (fingerprint, load_dataset, load_low_pu_runs, quality_sources)
+from src.config import (CAMPAIGNS, DATASET_OUT, DEFAULT_CAMPAIGN, DIALS, EXCLUSIONS_DATA,
+                        LS_MODES, MODEL_MES, PROMPT_RECO_PATTERN, SEED, SPLIT_POLICY,
+                        cached_runs, dials_folder)
+from src.dataset.loader import load_dataset, load_exclusions, quality_sources
 from src.dataset.grouping import group_lumisections, grouping_scope
+from src.dataset.metadata_io import oms_ls_path, oms_ls_sha256
+from src.dataset.splits import apply_quality_splits, fingerprint
 from src.prefit.complexity import selection_source_fingerprint
 
 
@@ -37,22 +39,18 @@ def source_signature(root=DIALS, *, years=DEFAULT_YEARS, campaign=DEFAULT_CAMPAI
                 st = path.stat()
                 stats.append((stem, st.st_size, int(st.st_mtime_ns)))
         inventory.append((row['dataset'], row['run_number'], stats))
-    oms_hashes = {}
-    for year in years:
-        path = OMS_DATA / f'{year}.json'
-        if path.is_file():
-            oms_hashes[str(path)] = hashlib.sha256(path.read_bytes()).hexdigest()
-    low_pu = sorted(load_low_pu_runs(years)) if EXCLUDE_LOW_PU_JSON else []
+    oms_hashes = oms_ls_sha256([y for y in years if oms_ls_path(y).is_file()]) if any(
+        oms_ls_path(y).is_file() for y in years) else {}
+    exclusions = load_exclusions(EXCLUSIONS_DATA, years=years)
     payload = dict(
         schema_version=SCHEMA_VERSION,
         years=years,
         campaign=campaign,
         prompt_reco=bool(prompt_reco),
         prompt_reco_pattern=PROMPT_RECO_PATTERN,
-        excluded_eras=list(EXCLUDED_ERAS),
-        exclude_low_pu_json=bool(EXCLUDE_LOW_PU_JSON),
-        excluded_low_pu_runs=sorted(int(r) for r in EXCLUDED_LOW_PU_RUNS),
-        low_pu_json_runs=low_pu,
+        exclusions_sha256=exclusions['sha256'],
+        exclusions_lumi_mask_files=exclusions['lumi_mask_files'],
+        exclusions_oms_run_files=exclusions['oms_run_files'],
         me_names=list(MODEL_MES),
         seed=SEED,
         split_policy=SPLIT_POLICY,
@@ -116,6 +114,7 @@ def save_built_dataset(dataset, destination, *, sig, years, selection_sha256):
         axes=_serialize_axes(dataset['axes']),
         quality_sources=dataset['quality_sources'],
         excluded_dcs_ls=int(dataset.get('excluded_dcs_ls', 0)),
+        excluded_mask_ls=int(dataset.get('excluded_mask_ls', 0)),
         excluded_zero_eta_ls=int(dataset.get('excluded_zero_eta_ls', 0)),
         excluded_missing_oms_ls=int(dataset.get('excluded_missing_oms_ls', 0)),
         run_split=dataset['run_split'],
@@ -162,10 +161,10 @@ def load_built_dataset(ls_mode, *, root=DIALS, years=DEFAULT_YEARS,
     required = ('metadata.json', 'ls_splits.parquet', 'tensors.npz')
     if not all((folder / name).is_file() for name in required):
         raise FileNotFoundError(
-            f'Built dataset missing: {folder}; run bash scripts/02_dataset/build.sh first')
+            f'Built dataset missing: {folder}; run bash scripts/dataset.sh first')
     meta = json.loads((folder / 'metadata.json').read_text())
     if meta.get('schema_version') != SCHEMA_VERSION or meta.get('ls_mode') != ls_mode:
-        raise ValueError(f'Incompatible built dataset schema in {folder}; rerun bash scripts/02_dataset/build.sh')
+        raise ValueError(f'Incompatible built dataset schema in {folder}; rerun bash scripts/dataset.sh')
     if meta.get('campaign') != campaign:
         raise ValueError(f'Built dataset campaign {meta.get("campaign")} != {campaign}')
     if verify_source:
@@ -173,7 +172,7 @@ def load_built_dataset(ls_mode, *, root=DIALS, years=DEFAULT_YEARS,
         if meta.get('source_signature') != expected:
             raise ValueError(
                 f'Built dataset {folder} is stale relative to current config/metadata/data; '
-                f'rerun bash scripts/02_dataset/build.sh')
+                f'rerun bash scripts/dataset.sh')
 
     frame = pd.read_parquet(folder / 'ls_splits.parquet')
     for col, dtype in (meta.get('frame_dtypes') or {}).items():
@@ -198,6 +197,7 @@ def load_built_dataset(ls_mode, *, root=DIALS, years=DEFAULT_YEARS,
         campaign=meta['campaign'],
         quality_sources=meta['quality_sources'],
         excluded_dcs_ls=meta['excluded_dcs_ls'],
+        excluded_mask_ls=meta.get('excluded_mask_ls', 0),
         excluded_zero_eta_ls=meta['excluded_zero_eta_ls'],
         excluded_missing_oms_ls=meta['excluded_missing_oms_ls'],
         run_split=meta['run_split'],
@@ -267,7 +267,6 @@ def load_dataset_for_mode(ls_mode, *, root=DIALS, years=DEFAULT_YEARS,
 def load_dataset_for_checkpoint(saved, *, data=DIALS, years=None, prompt_reco=False,
                                 output_root=DATASET_OUT):
     """Reuse the built dataset for a matching frozen checkpoint; else replay from raw DIALS."""
-    from src.dataset.dials import apply_quality_splits
     from src.dataset.grouping import replay_grouping
 
     mode = grouping_scope(saved.get('ls_grouping'))

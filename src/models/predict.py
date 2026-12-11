@@ -13,7 +13,8 @@ import pandas as pd
 import torch
 
 from src.dataset.build import load_dataset_for_checkpoint
-from src.dataset.dials import fingerprint, select_mes
+from src.dataset.loader import select_mes
+from src.dataset.splits import fingerprint
 from src.dataset.grouping import grouping_scope
 from src.config import EXPERIMENTS, PREDICT_OUT, output_scope
 from src.models.core import THRESHOLD_QUANTILE, load_checkpoint, score_terms, restore_model, threshold_for

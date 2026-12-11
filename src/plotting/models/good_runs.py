@@ -16,10 +16,11 @@ import numpy as np
 import pandas as pd
 import torch
 
-from src.config import (FLOW_MATCHING, MAIN_PREDICTIONS, OMS_DATA, PLOTS_MODEL_OUT, PREDICT_OUT,
-                        PU_COVERAGE_SPLIT_POLICY, REFERENCE_SCORE, RR_DATA, SUMMARY_OUT)
+from src.config import (FLOW_MATCHING, MAIN_PREDICTIONS, PLOTS_MODEL_OUT, PREDICT_OUT,
+                        REFERENCE_SCORE, SPLIT_POLICY, SUMMARY_OUT)
+from src.dataset.metadata_io import load_oms_ls, load_rr_registry
 from src.models.core import load_checkpoint, normalized_max, score_terms
-from src.plotting.scores import (quality_labels, campaign_labels, cleanup_legacy_plots,
+from src.plotting.models.scores import (quality_labels, campaign_labels, cleanup_legacy_plots,
                                  independent_test, save, inside_legend,
                                  ls_axis, ls_coordinates, entries_plot_mask, SCORE_MIN,
                                  SCORE_FIGSIZE, SCORE_POINT_SIZE)
@@ -89,7 +90,8 @@ def select_points(good, statuses=None, *, ls_quality=False):
                 rows = candidates.loc[candidates.run_number.eq(run)]
                 required[int((rows.score-rows.score.median()).abs().idxmin())] = 'HCAL Bad representative'
     if 'common_test' in good:
-        qualified = good.campaign_pass if ls_quality else good.campaign_run_pass
+        qualified = (good.quality_pass if ('quality_pass' in good and ls_quality)
+                     else (good.campaign_pass if ls_quality else good.campaign_run_pass))
         controls = good.loc[good.common_test & qualified & ~good.flagged.fillna(False)]
         if len(controls):
             controls = controls.loc[controls.score.le(controls.score.median())]
@@ -133,13 +135,7 @@ def select_points(good, statuses=None, *, ls_quality=False):
 
 def rr_context(good, selected, *, components=None, allow_missing=False):
     """Count exact inclusive LS overlaps; preserve text on selected points."""
-    registry = {}
-    for year in sorted(good.era.str[:4].unique()):
-        for row in json.loads((RR_DATA/f'{year}.json').read_text())['runs']:
-            run = int(row['run_number'])
-            if run in registry:
-                raise ValueError('Multiple RR records for one physical run')
-            registry[run] = row
+    registry = load_rr_registry(sorted(int(y) for y in good.era.str[:4].unique()))
     labels = pd.DataFrame(index=good.index)
     counts_table, texts = [], []
     point_ids = selected.point_id.to_dict()
@@ -183,19 +179,19 @@ def rr_context(good, selected, *, components=None, allow_missing=False):
 
 def oms_context(selected):
     """Summarize only the physical LS inside each selected observation."""
+    years = sorted(int(y) for y in selected.era.str[:4].unique())
+    oms_all = load_oms_ls(years)
     tables = {}
-    for year in sorted(selected.era.str[:4].unique()):
-        raw = json.loads((OMS_DATA/f'{year}.json').read_text())
-        table = pd.DataFrame(raw['lumisections'])
-        if table.duplicated(['run_number', 'lumisection_number']).any():
+    for year, table in oms_all.groupby('year'):
+        if table.duplicated(['run_number', 'ls_number']).any():
             raise ValueError('Duplicate OMS run/LS records')
-        tables[year] = table.set_index(['run_number', 'lumisection_number'])
+        tables[str(int(year))] = table.set_index(['run_number', 'ls_number'])
     records = []
     for _, row in selected.iterrows():
         keys = pd.MultiIndex.from_product([[int(row.run_number)], range(int(row.ls_number), int(row.ls_end)+1)])
         rows = tables[row.era[:4]].reindex(keys)
-        recorded = rows.recorded_lumi_per_lumisection.to_numpy(float)
-        delivered = rows.delivered_lumi_per_lumisection.to_numpy(float)
+        recorded = rows.recorded_lumi.to_numpy(float)
+        delivered = rows.delivered_lumi.to_numpy(float)
         pu = rows.pileup.to_numpy(float)
         if len(rows) != int(row.n_ls) or not np.isfinite(recorded).all() or (recorded < 0).any():
             raise ValueError('Missing OMS LS or invalid recorded luminosity in selected group')
@@ -208,10 +204,7 @@ def oms_context(selected):
             pileup_median=float(np.median(pu[finite])) if finite.any() else np.nan,
             pileup_max=float(pu[finite].max()) if finite.any() else np.nan,
             delivered_lumi_pb=float(delivered.sum()),
-            recorded_fraction=float(recorded.sum()/delivered.sum()) if delivered.sum() > 0 else np.nan,
-            beams_stable_all=bool(rows.beams_stable.fillna(False).eq(True).all()),
-            cms_active_all=bool(rows.cms_active.fillna(False).eq(True).all()),
-            first_time=rows.start_time.iloc[0], last_time=rows.end_time.iloc[-1]))
+            recorded_fraction=float(recorded.sum()/delivered.sum()) if delivered.sum() > 0 else np.nan))
     return pd.DataFrame(records)
 
 
@@ -464,8 +457,9 @@ def context_study(source, good, *, grouped, ls_quality, axis_frame, campaign, th
                    'runner_up_ME', 'runner_up_score', 'runner_up_ratio_to_driver',
                    'driver_contribution_percent', 'raw_nll', 'signed_delta_nll', 'pileup') if name in selected)
     columns.extend(name for name in ('common_test', 'test_group', 'campaign_pass',
-                   'campaign_run_pass', 'muon_json_pass', 'rr_muon_status',
-                   'rr_rpc_status', 'rr_gem_status') if name in selected)
+                   'campaign_run_pass', 'quality_pass', 'rr_muon6_pass', 'muon_json_pass',
+                   'golden_json_pass', 'rr_muon_status', 'rr_l1t_status', 'rr_l1mu_status',
+                   'rr_dt_status', 'rr_rpc_status', 'rr_gem_status', 'rr_csc_status') if name in selected)
     selected[columns+list(statuses)+[name for name in selected if name.startswith(('pileup_', 'recorded_', 'delivered_', 'beams_', 'cms_', 'first_', 'last_'))]].to_csv(tables/'points.csv', index=False)
     plotted.loc[plotted.flagged.fillna(False)].assign(
         quality_label=quality_labels(plotted), campaign_quality_label=campaign_labels(plotted, campaign),
@@ -544,7 +538,7 @@ def flow_study(source, metadata):
     good['score'] = good.anomaly_score/saved['threshold']
     folder, tables, selected = context_study(source, good, grouped=grouped, axis_frame=test,
         threshold=saved['threshold'],
-        campaign=metadata['campaign'], ls_quality=metadata['split_policy'] == PU_COVERAGE_SPLIT_POLICY)
+        campaign=metadata['campaign'], ls_quality=metadata['split_policy'] == SPLIT_POLICY)
     flow_direction_view(good, folder, tables, grouped=grouped, axis_frame=test)
     good.groupby('run_number').agg(era=('era', 'first'), observations=('score', 'size'),
         original_ls=('n_ls', 'sum'), flagged_observations=('flagged', 'sum'),
@@ -624,7 +618,7 @@ def main():
     folder, tables, selected = context_study(source, good, grouped=grouped,
         axis_frame=test, campaign=metadata['campaign'],
         threshold=saved['threshold'],
-        ls_quality=saved.get('split_policy') == PU_COVERAGE_SPLIT_POLICY)
+        ls_quality=saved.get('split_policy') == SPLIT_POLICY)
     if mean_aggregation:
         contribution_tables(good, saved, tables)
     else:

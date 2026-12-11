@@ -11,13 +11,14 @@ import pandas as pd
 from scipy.stats import chi2
 
 from src.dataset.build import load_dataset_for_checkpoint
-from src.dataset.dials import fingerprint, matching_cached_rows, select_mes
+from src.dataset.loader import select_mes
+from src.dataset.splits import fingerprint, matching_cached_rows
 from src.dataset.grouping import grouping_scope
 from src.config import (CAMPAIGNS, DEFAULT_CAMPAIGN, DIALS, GMM_AE, IDS, MAIN_PREDICTIONS,
                         PLOTS_MODEL_OUT, PREDICT_OUT, REFERENCE_SCORE, SUMMARY_OUT, TRAIN_OUT,
                         output_scope)
 from src.models.core import NORMALIZATION_QUANTILE, THRESHOLD_QUANTILE, load_checkpoint, normalized_max, score_terms
-from src.plotting.scores import history_for, plot_stage, quality_labels
+from src.plotting.models.scores import history_for, plot_stage, quality_labels
 
 
 DIAGNOSTIC_PREFIXES = ('term_', 'pearson_', 'p_deviance_',
@@ -77,14 +78,23 @@ def summary(frame, values, cut, mode):
     common = frame.common_test.to_numpy(bool)
     same_run = frame.test_group.eq('same_run_test').to_numpy()
     rows = []
+    categories = ['Good']
+    if 'rr_muon6_pass' in frame:
+        categories.extend(['Good (Muon-6 GOOD)', 'Good (Muon-6 Fail)'])
+    categories.extend(['RR-muon Bad', 'DCS-only Bad', 'RR-muon Unknown', '2026C Good'])
     for cohort, members in (('common_test', common), ('additional_test', ~common & ~same_run),
                             ('same_run_test', same_run),
                             ('all_test', np.ones(len(frame), dtype=bool))):
         for unit, weight in (('observations', np.ones(len(frame), dtype=int)), ('original_ls', weights)):
-            for label in ('Good', 'RR-muon Bad', 'DCS-only Bad', 'RR-muon Unknown', '2026C Good'):
-                selected = test & members & (labels == ('Good' if label == '2026C Good' else label))
-                if label == '2026C Good':
-                    selected &= frame.era.eq('2026C').to_numpy()
+            for label in categories:
+                if label == 'Good (Muon-6 GOOD)':
+                    selected = test & members & (labels == 'Good') & frame.rr_muon6_pass.to_numpy(bool)
+                elif label == 'Good (Muon-6 Fail)':
+                    selected = test & members & (labels == 'Good') & ~frame.rr_muon6_pass.to_numpy(bool)
+                elif label == '2026C Good':
+                    selected = test & members & (labels == 'Good') & frame.era.eq('2026C').to_numpy()
+                else:
+                    selected = test & members & (labels == label)
                 total = int(weight[selected].sum())
                 count = int(weight[selected & flagged].sum())
                 rows.append(dict(cohort=cohort, score=mode, unit=unit, quality=label, threshold=cut,
@@ -242,7 +252,7 @@ def validate_statistics(saved, frame, terms):
 
 
 def reference_scores(source, metadata, frame, saved, checkpoint, scope):
-    from src.models.model_00_ref_score import reference_terms
+    from src.models.specs.model_00_ref_score import reference_terms
 
     output = PREDICT_OUT/scope/REFERENCE_SCORE
     output.mkdir(parents=True, exist_ok=True)

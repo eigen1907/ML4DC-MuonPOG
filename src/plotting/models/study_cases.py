@@ -20,7 +20,7 @@ from src.prefit.free_gaussian import component_parameters, decode_free
 from src.prefit.gaussian import gaussian_bin_probabilities
 from src.prefit.histogram_statistics import count_statistics, deviance_bins, normalize_probability
 from src.models.preprocessing import model_features
-from src.plotting.scores import campaign_categories, campaign_labels, independent_test
+from src.plotting.models.scores import campaign_categories, campaign_labels, independent_test
 
 
 CASE_SCORE = 'deviance_max'

@@ -17,7 +17,7 @@ def model_spec(name):
     name = name.removeprefix('model_')
     if name not in EXPERIMENTS:
         raise ValueError(f'Unknown model: {name}')
-    return importlib.import_module(f'src.models.model_{name}')
+    return importlib.import_module(f'src.models.specs.model_{name}')
 
 
 def load_checkpoint(path):

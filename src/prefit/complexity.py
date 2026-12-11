@@ -1,5 +1,6 @@
 """Select per-observation Gaussian complexity using independent physical runs."""
 
+import argparse
 import hashlib
 import json
 from pathlib import Path
@@ -8,11 +9,12 @@ from time import perf_counter
 import numpy as np
 import pandas as pd
 
-from src.config import IDS, PU_COVERAGE_SPLIT_POLICY, SEED
+from src.config import (CAMPAIGNS, DEFAULT_CAMPAIGN, DIALS, IDS,
+                        PLOTS_MODEL_OUT, PREFIT_OUT, SEED, SPLIT_POLICY)
 from src.prefit.free_gaussian import MAX_COMPONENT_ELEMENTS, decode_free, prefit_free
 from src.prefit.gaussian import fit_reference
 from src.prefit.histogram_statistics import deviance
-from src.models.model_02_ae_gmm import SETTINGS
+from src.models.specs.model_02_ae_gmm import SETTINGS
 
 
 ROLES = ('complexity_fit', 'complexity_evaluate')
@@ -22,17 +24,17 @@ PU_SAMPLING_POLICY = 'one-per-populated-PU-bin-and-physical-run-then-balanced-et
 
 
 def _metadata_hashes(frame):
-    """Record the exact cached metadata snapshots used by either campaign."""
-    years = sorted(frame.dataset.str.extract(r'/Run(20\d\d)')[0].dropna().unique())
-    hashes = {}
-    for source in ('rr', 'dcs', 'oms', 'muon_json', 'golden_json'):
-        for year in years:
-            for path in sorted((Path('data')/source).glob(f'{year}*.json')):
-                digest = hashlib.sha256()
-                with path.open('rb') as stream:
-                    for block in iter(lambda: stream.read(8*1024*1024), b''):
-                        digest.update(block)
-                hashes[str(path)] = digest.hexdigest()
+    """Record the exact cached metadata snapshots used by the campaign."""
+    years = sorted(int(y) for y in frame.dataset.str.extract(r'/Run(20\d\d)')[0].dropna().unique())
+    if not years:
+        return {}
+    from src.dataset.loader import quality_sources
+    from src.dataset.metadata_io import oms_ls_path, oms_ls_sha256
+
+    hashes = quality_sources(years)
+    oms_years = [y for y in years if oms_ls_path(y).is_file()]
+    if oms_years:
+        hashes.update(oms_ls_sha256(oms_years))
     return hashes
 
 
@@ -91,7 +93,7 @@ def sample_selection_rows(frame, role, limit=512, seed=SEED, *, allow_partial_ru
         rows.extend(group.index[int(rng.integers(low, high))]
                     for low, high in zip(edges[:-1], edges[1:]))
     if allow_partial_runs:
-        from src.dataset.dials import PU_EDGES
+        from src.dataset.splits import PU_EDGES
         from src.dataset.grouping import recorded_pileup
 
         pileup = recorded_pileup(selected) if pileup is None else pileup.reindex(selected.index)
@@ -146,7 +148,7 @@ def plot_selection(summary, destination):
     """Overlay all ME curves; stars show the selected complexity."""
     import matplotlib.pyplot as plt
     import mplhep as hep
-    from src.plotting.scores import ME_LABELS, save
+    from src.plotting.models.scores import ME_LABELS, save
 
     plt.style.use(hep.style.CMS)
     destination = Path(destination)
@@ -207,8 +209,8 @@ def select_components(dataset, output, plot_output, *, max_observations=512,
     output = Path(output)
     output.mkdir(parents=True, exist_ok=True)
     frame = dataset['frame']
-    if dataset.get('split_policy') != PU_COVERAGE_SPLIT_POLICY:
-        raise ValueError('Complexity selection requires the PU-balanced run policy')
+    if dataset.get('split_policy') != SPLIT_POLICY:
+        raise ValueError('Complexity selection requires the active physical-run split policy')
     from src.dataset.grouping import recorded_pileup
 
     pileup = recorded_pileup(frame.loc[frame.split.isin(ROLES)])
@@ -257,7 +259,7 @@ def select_components(dataset, output, plot_output, *, max_observations=512,
         reference_normalization='equal weight per nonempty normalized complexity_fit observation',
         evaluation='FIT-only reference initializes free fits on 80% of each independent EVALUATE observation; score the withheld 20%',
         selection_rule=SELECTION_RULE)
-    identity.update(split_policy=PU_COVERAGE_SPLIT_POLICY, pu_coverage=dataset['pu_coverage'],
+    identity.update(split_policy=SPLIT_POLICY, pu_coverage=dataset['pu_coverage'],
                     sampling_policy=PU_SAMPLING_POLICY)
     manifest_path = output/'manifest.json'
     if manifest_path.is_file():
@@ -386,3 +388,24 @@ def select_components(dataset, output, plot_output, *, max_observations=512,
     plot_selection(summary, plot_output)
     print(f'Selected Gaussian counts: {manifest["components"]}', flush=True)
     return manifest
+
+
+def main():
+    import torch
+    from src.dataset.build import load_dataset_for_mode
+
+    parser = argparse.ArgumentParser(
+        description='Scan K=2, 4, 8, 16, 32 per ME and select minimum held-out deviance.')
+    parser.add_argument('--data', default=DIALS)
+    parser.add_argument('--campaign', choices=CAMPAIGNS, default=DEFAULT_CAMPAIGN)
+    args = parser.parse_args()
+    torch.set_num_threads(4)
+    torch.set_num_interop_threads(1)
+    torch.use_deterministic_algorithms(True)
+    dataset = load_dataset_for_mode('ls_group_1pb', root=args.data,
+                                    years=(2024, 2025, 2026), campaign=args.campaign)
+    select_components(dataset, PREFIT_OUT / 'complexity', PLOTS_MODEL_OUT / 'complexity')
+
+
+if __name__ == '__main__':
+    main()

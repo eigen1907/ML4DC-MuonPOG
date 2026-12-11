@@ -77,7 +77,7 @@ def quality_selection(frame):
 def gaussian_count_selection():
     """Redraw the completed held-out scan without fitting any candidate."""
     from src.prefit.complexity import CANDIDATES, choose_components
-    from src.plotting.scores import ME_COLORS, ME_LABELS
+    from src.plotting.models.scores import ME_COLORS, ME_LABELS
 
     source = PREFIT_OUT / 'complexity'
     summary = pd.read_csv(source / 'summary.csv')
@@ -117,7 +117,7 @@ def prefit_features():
     from matplotlib.colors import LinearSegmentedColormap
     from src.models.core import load_checkpoint
     from src.prefit.free_gaussian import component_parameters, decode_free, parameter_slices
-    from src.plotting.components import (axis_label, cached_prefit_rows, load_histograms,
+    from src.plotting.models.study_cases import (axis_label, cached_prefit_rows, load_histograms,
                                      observation_basis, smooth_gaussians)
 
     source = PREDICT_OUT / 'ls_group_1pb' / GMM_AE

@@ -10,10 +10,11 @@ import mplhep as hep
 import numpy as np
 import pandas as pd
 
-from src.config import OMS_DATA, PLOTS_DATASET_OUT, PREDICT_OUT, TWO_FEATURE_AE
+from src.config import DATASET_OUT, PLOTS_DATASET_OUT
+from src.dataset.metadata_io import load_oms_ls
 
 
-LUMI_FIELD = 'recorded_lumi_per_lumisection'
+LUMI_FIELD = 'recorded_lumi'
 
 
 def period_labels(frame):
@@ -154,10 +155,12 @@ def plot_lumi_pileup(frame, output):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--input', type=Path,
-                        default=PREDICT_OUT/'ls_no_group'/TWO_FEATURE_AE,
-                        help='Ungrouped prediction directory defining the original LS sample')
+                        default=DATASET_OUT / 'ls_no_group',
+                        help='Ungrouped built dataset (or prediction) directory defining the original LS sample')
     args = parser.parse_args()
-    path = args.input/'scores.parquet'
+    path = args.input / 'ls_splits.parquet'
+    if not path.is_file():
+        path = args.input / 'scores.parquet'
     frame = pd.read_parquet(path)
     if 'n_ls' in frame and not frame.n_ls.eq(1).all():
         raise ValueError('Use ls_no_group predictions for a per-LS distribution')
@@ -166,12 +169,7 @@ def main():
     if frame.empty or frame.duplicated(keys).any():
         raise ValueError('Expected a nonempty sample of unique original run/LS pairs')
     frame['year'] = frame.era.str[:4].astype(int)
-    metadata = []
-    for year in sorted(frame.year.unique()):
-        raw = json.loads((OMS_DATA/f'{year}.json').read_text())
-        table = pd.DataFrame(raw['lumisections']).rename(columns={'lumisection_number': 'ls_number'})
-        metadata.append(table[keys + [LUMI_FIELD, 'pileup']].assign(year=year))
-    metadata = pd.concat(metadata, ignore_index=True)
+    metadata = load_oms_ls(sorted(frame.year.unique()))[keys + [LUMI_FIELD, 'pileup', 'year']]
     lumi_raw = metadata[LUMI_FIELD].to_numpy(dtype=float)
     pu_raw = metadata['pileup'].to_numpy(dtype=float)
     valid_oms = np.isfinite(lumi_raw) & (lumi_raw >= 0) & np.isfinite(pu_raw) & (pu_raw >= 0)

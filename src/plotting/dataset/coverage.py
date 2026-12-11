@@ -11,10 +11,11 @@ import numpy as np
 import pandas as pd
 import torch
 
-from src.config import (DATASET_OUT, DEFAULT_CAMPAIGN, DEFAULT_LS_MODE, GMM_AE, IDS, OMS_DATA,
+from src.config import (DATASET_OUT, DEFAULT_CAMPAIGN, DEFAULT_LS_MODE, GMM_AE, IDS,
                         PLOTS_DATASET_OUT, TRAIN_OUT, dials_folder)
 from src.dataset.grouping import recorded_pileup
-from src.plotting.scores import inside_legend, save, scatter_legend
+from src.dataset.metadata_io import load_oms_ls, oms_ls_path
+from src.plotting.models.scores import inside_legend, save, scatter_legend
 
 
 PT_ME = 'Muons__MuonRecoAnalyzer__GlbMuon_Glb_pt'
@@ -30,17 +31,11 @@ def diagnostic_pileup(frame):
     native_zero = pileup.isna() & frame.n_ls.eq(1) & frame.recorded_lumi_pb.eq(0)
     if native_zero.any():
         selected = frame.loc[native_zero]
-        lookup = {}
-        for year in selected.era.str[:4].unique():
-            raw = json.loads((OMS_DATA/f'{year}.json').read_text())['lumisections']
-            wanted = set(zip(selected.run_number, selected.ls_number))
-            for row in raw:
-                key = (row['run_number'], row['lumisection_number'])
-                if key in wanted:
-                    lookup[key] = row.get('pileup')
-        values = pd.Series([lookup.get((int(row.run_number), int(row.ls_number)), np.nan)
-                            for row in selected.itertuples()], index=selected.index, dtype=float)
-        pileup.loc[selected.index] = values
+        years = sorted(int(y) for y in selected.era.str[:4].unique())
+        oms = load_oms_ls(years)[['run_number', 'ls_number', 'pileup']]
+        matched = selected[['run_number', 'ls_number']].merge(
+            oms, on=['run_number', 'ls_number'], how='left', validate='one_to_one')
+        pileup.loc[selected.index] = matched.pileup.to_numpy(float)
         source.loc[selected.index] = 'OMS LS; zero recorded luminosity'
     return pd.DataFrame({'pileup': pileup, 'pileup_source': source})
 
@@ -91,7 +86,7 @@ def pt_moments(frame):
 def coverage_table(frame, native, saved):
     """Count independent runs and observations for each dataset role."""
     rows = []
-    from src.dataset.dials import PU_EDGES, PU_BIN_LABELS
+    from src.dataset.splits import PU_EDGES, PU_BIN_LABELS
 
     for role, label in (('train', 'Train'), ('validation', 'Validation'),
                         ('complexity_fit', 'Complexity fitting'),
@@ -126,7 +121,7 @@ def coverage_table(frame, native, saved):
 
 def pu_comparison(current, baseline):
     """Compare condition coverage, without consulting ME contents or alarm scores."""
-    from src.dataset.dials import PU_EDGES, PU_BIN_LABELS
+    from src.dataset.splits import PU_EDGES, PU_BIN_LABELS
 
     records = []
     for name, frame in (('Baseline', baseline), ('Current', current)):
@@ -145,7 +140,7 @@ def pu_comparison(current, baseline):
 
 
 def plot_pu_comparison(table, destination):
-    from src.dataset.dials import PU_EDGES, PU_BIN_LABELS
+    from src.dataset.splits import PU_EDGES, PU_BIN_LABELS
 
     fig, axes = plt.subplots(1, 2, figsize=(13, 6.5), layout='constrained')
     labels = ([f'<{PU_EDGES[1]:g}']
@@ -223,7 +218,7 @@ def main():
     if frame.empty or frame.duplicated(IDS).any() or not frame.campaign_pass.all():
         raise ValueError('Expected unique campaign-qualified fitting/evaluation observations')
     for year in frame.era.str[:4].unique():
-        path = OMS_DATA/f'{year}.json'
+        path = oms_ls_path(year)
         protected[path] = hashlib.sha256(path.read_bytes()).hexdigest()
     if not {'n_ls', 'ls_end', 'recorded_lumi_pb'}.issubset(frame):
         from src.dataset.grouping import _recorded_luminosity

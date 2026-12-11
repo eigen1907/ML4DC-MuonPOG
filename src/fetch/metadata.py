@@ -1,6 +1,7 @@
 """Collect annual metadata and official certification snapshots."""
 
 import argparse
+import csv
 from datetime import datetime
 import hashlib
 import json
@@ -12,21 +13,30 @@ from urllib.parse import parse_qsl, urlsplit
 
 import requests
 
-from src.config import (DCS_DATA, GOLDEN_JSON_DATA, MUON_JSON_DATA, OMS_DATA, RR_DATA, cached_runs)
+from src.config import (DCS_DATA, GOLDEN_JSON_DATA, MUON_JSON_DATA, OMS_DATA, OMS_LS_DATA,
+                        OMS_RUNS_DATA, RR_DATA, SPECIAL_JSON_DATA, cached_runs)
+
+ACTIVE_RR_COMPONENTS = (
+    "muon-muon", "tracker-track", "tracker-pixel", "tracker-strip",
+    "csc-csc", "dt-dt", "rpc-rpc", "gem-gem",
+    "l1t-l1t", "l1t-l1tmu", "hlt-hlt", "hlt-muons",
+    "ecal-ecal", "hcal-hcal", "egamma-egamma", "jetmet-jetmet", "lumi-lumi",
+)
+OMS_LS_CSV_COLUMNS = ("run_number", "ls", "delivered_lumi", "recorded_lumi", "pileup")
 
 METADATA_DIRS = {
     "dcs": DCS_DATA,
     "muon_json": MUON_JSON_DATA,
     "golden_json": GOLDEN_JSON_DATA,
+    "special_json": SPECIAL_JSON_DATA,
     "oms": OMS_DATA,
     "rr": RR_DATA,
 }
 OMS = "https://cmsoms.cern.ch/agg/api/v1/"
 RR = "https://cmsrunregistry.web.cern.ch/api"
 OMS_FIELDS = (
-    "run_number", "lumisection_number", "start_time", "end_time",
+    "run_number", "lumisection_number", "start_time",
     "delivered_lumi_per_lumisection", "recorded_lumi_per_lumisection", "pileup",
-    "beams_stable", "cms_active",
 )
 
 
@@ -99,12 +109,11 @@ def validate_lumi_mask(payload):
 
 
 def muon_collect(years, *, session=None):
-    """Save official Muon masks verbatim, with separate 2025/2026 low-PU masks.
+    """Save official annual nominal-pp Muon masks verbatim.
 
-    Exact case-insensitive filename matching excludes per-era, pp-reference
-    and before-review alternatives. Choose the largest ending run, not the
-    directory's incidental ordering. URLs and byte hashes are printed and saved in sources.json so each
-    downloaded raw snapshot can be identified later.
+    Exact case-insensitive filename matching excludes per-era, pp-reference,
+    low-PU, and before-review alternatives. Choose the largest ending run,
+    not the directory's incidental ordering.
     """
     session = session or requests.Session()
     provenance_path = MUON_JSON_DATA/'sources.json'
@@ -122,18 +131,56 @@ def muon_collect(years, *, session=None):
                       if (match := pattern.fullmatch(name))]
         if not candidates:
             raise ValueError(f'No official Muon certification JSON found for {year}')
-        targets = [(max(candidates)[2], MUON_JSON_DATA/f'{year}.json')]
-        if year == 2025:
-            low_pu = next((name for preferred in ('2025_lowpu_updated.json', '2025_lowpu.json')
-                           for name in names if name.lower() == preferred), None)
+        name = max(candidates)[2]
+        path = MUON_JSON_DATA/f'{year}.json'
+        response = session.get(base + name, timeout=60)
+        payload = json_response(response)
+        validate_lumi_mask(payload)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(response.content)
+        digest = hashlib.sha256(response.content).hexdigest()
+        provenance[path.name] = dict(url=base+name, sha256=digest)
+        write_json(provenance_path, provenance)
+        print(f'{path}: {base + name}\n  sha256 {digest}')
+
+
+def special_collect(years, *, session=None):
+    """Save official CAF special-operation JSONs (lowPU, lowE, RefToRef_PU7) into metadata/json/special/."""
+    session = session or requests.Session()
+    provenance_path = SPECIAL_JSON_DATA/'sources.json'
+    provenance = json.loads(provenance_path.read_text()) if provenance_path.is_file() else {}
+    for year in years:
+        if year not in (2024, 2025, 2026):
+            raise ValueError('Supported special certification years: 2024–2026')
+        base = f'https://cms-service-dqmdc.web.cern.ch/CAF/certification/Collisions{str(year)[-2:]}/'
+        listing = session.get(base, timeout=60)
+        listing.raise_for_status()
+        names = {link.rsplit('/', 1)[-1] for link in
+                 re.findall(r'href=[\"\']([^\"\']+)[\"\']', listing.text, re.IGNORECASE)}
+        targets = []
+        if year == 2024:
+            low_pu = next((n for n in names if n.lower() == 'lowpu.json'), None)
+            if low_pu is None:
+                raise ValueError('No official 2024 low-PU certification JSON found')
+            targets.append((low_pu, SPECIAL_JSON_DATA/'2024_lowPU.json'))
+        elif year == 2025:
+            low_pu = next((n for preferred in ('2025_lowpu_updated.json', '2025_lowpu.json')
+                           for n in names if n.lower() == preferred), None)
             if low_pu is None:
                 raise ValueError('No official 2025 low-PU certification JSON found')
-            targets.append((low_pu, MUON_JSON_DATA/'2025_lowPU.json'))
-        if year == 2026:
-            low_pu = [name for name in names if name.lower() == f'cert_collisions{year}_lowpu.json']
+            targets.append((low_pu, SPECIAL_JSON_DATA/'2025_lowPU.json'))
+        elif year == 2026:
+            low_pu = [n for n in names if n.lower() == f'cert_collisions{year}_lowpu.json']
             if len(low_pu) != 1:
                 raise ValueError('Expected one official 2026 low-PU certification JSON')
-            targets.append((low_pu[0], MUON_JSON_DATA/'2026_lowPU.json'))
+            targets.append((low_pu[0], SPECIAL_JSON_DATA/'2026_lowPU.json'))
+        for pattern, out_name in (
+            (rf'Cert_Collisions{year}_RefToRef_PU7.*\.json', f'{year}_refToRef_PU7.json'),
+            (rf'Cert_Collisions{year}_lowE\.json', f'{year}_lowE.json'),
+        ):
+            matches = sorted(n for n in names if re.fullmatch(pattern, n, re.IGNORECASE))
+            if matches:
+                targets.append((matches[-1], SPECIAL_JSON_DATA/out_name))
         for name, path in targets:
             response = session.get(base + name, timeout=60)
             if (year == 2025 and name.lower() == '2025_lowpu_updated.json'
@@ -209,15 +256,52 @@ def oms_pages(session, endpoint, query):
         params = {**query, **pagination}
 
 
+def write_csv(path, fieldnames, rows):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_suffix(path.suffix + ".tmp")
+    with temporary.open("w", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=fieldnames)
+        writer.writeheader()
+        for row in rows:
+            writer.writerow(row)
+    temporary.replace(path)
+
+
+def _read_oms_ls_csv(path):
+    if not path.is_file():
+        return []
+    rows = []
+    with path.open("r", newline="") as handle:
+        for row in csv.DictReader(handle):
+            rows.append({
+                "run_number": int(row["run_number"]),
+                "ls": int(row["ls"]),
+                "delivered_lumi": row["delivered_lumi"],
+                "recorded_lumi": row["recorded_lumi"],
+                "pileup": row["pileup"],
+            })
+    return rows
+
+
 def validate_oms(rows):
-    identifiers = [(row.get("run_number"), row.get("lumisection_number")) for row in rows]
+    identifiers = [(row.get("run_number"), row.get("ls", row.get("lumisection_number"))) for row in rows]
     if (any(type(value) is not int or value <= 0 for pair in identifiers for value in pair)
             or len(set(identifiers)) != len(identifiers)):
         raise ValueError("Invalid or duplicate OMS run/LS identifiers")
 
 
+def _to_oms_ls_row(row):
+    return {
+        "run_number": int(row["run_number"]),
+        "ls": int(row["lumisection_number"]),
+        "delivered_lumi": "" if row.get("delivered_lumi_per_lumisection") is None else row["delivered_lumi_per_lumisection"],
+        "recorded_lumi": "" if row.get("recorded_lumi_per_lumisection") is None else row["recorded_lumi_per_lumisection"],
+        "pileup": "" if row.get("pileup") is None else row["pileup"],
+    }
+
+
 def oms_collect_run(run, session, years=None, cache=None):
-    """Update one run; an optional batch cache defers annual file writes."""
+    """Update one run; an optional batch cache defers annual CSV writes."""
     rows = oms_pages(session, "lumisections", {
         "filter[run_number][EQ]": run, "fields": ",".join(OMS_FIELDS)})
     if not rows or any(row.get("run_number") != run for row in rows):
@@ -231,24 +315,24 @@ def oms_collect_run(run, session, years=None, cache=None):
     year = observed_years.pop()
     if years and year not in years:
         raise ValueError("OMS run does not belong to the requested year")
-    validate_oms(rows)
-    path = metadata_path("oms", year)
+    compact = [_to_oms_ls_row(row) for row in rows]
+    validate_oms(compact)
+    path = OMS_LS_DATA / f"{year}.csv"
     previous = cache.get(year) if cache is not None else None
     if previous is None:
-        previous = json.loads(path.read_text()) if path.exists() else dict(lumisections=[])
-    raw = {"lumisections": [row for row in previous["lumisections"]
-                            if row.get("run_number") != run] + rows}
+        previous = _read_oms_ls_csv(path)
+    merged = [row for row in previous if row.get("run_number") != run] + compact
     if cache is not None:
-        cache[year] = raw
-        return raw
-    validate_oms(raw["lumisections"])
-    raw["lumisections"].sort(key=lambda row: (row["run_number"], row["lumisection_number"]))
-    write_json(path, raw)
-    return raw
+        cache[year] = merged
+        return merged
+    validate_oms(merged)
+    merged.sort(key=lambda row: (row["run_number"], row["ls"]))
+    write_csv(path, OMS_LS_CSV_COLUMNS, merged)
+    return merged
 
 
 def oms_collect_runs(runs, session, years=None, auth=None):
-    """Collect a batch in memory and save each annual JSON once."""
+    """Collect a batch in memory and save each annual OMS LS CSV once."""
     cache, saved, failed = {}, 0, 0
     for run in runs:
         try:
@@ -259,10 +343,79 @@ def oms_collect_runs(runs, session, years=None, auth=None):
         except (requests.RequestException, ValueError, OSError, KeyError) as error:
             failed += 1
             print(f"OMS run {run} skipped: {error}", file=sys.stderr)
-    for year, raw in cache.items():
-        validate_oms(raw["lumisections"])
-        raw["lumisections"].sort(key=lambda row: (row["run_number"], row["lumisection_number"]))
-        write_json(metadata_path("oms", year), raw)
+    for year, rows in cache.items():
+        validate_oms(rows)
+        rows.sort(key=lambda row: (row["run_number"], row["ls"]))
+        write_csv(OMS_LS_DATA / f"{year}.csv", OMS_LS_CSV_COLUMNS, rows)
+    return saved, failed
+
+
+def oms_collect_run_metadata(runs, session, years=None, auth=None):
+    """Fetch run-level OMS attributes into metadata/oms/runs/{year}.csv."""
+    runs = sorted(set(int(r) for r in runs))
+    if not runs:
+        raise ValueError("Expected one or more positive run numbers")
+    collected, failed = {}, 0
+    batch_size = 50
+    for start in range(0, len(runs), batch_size):
+        batch = runs[start:start + batch_size]
+        if auth is not None:
+            session.headers.update(auth.authparams()["headers"])
+        params = {
+            "filter[run_number][IN]": ",".join(str(r) for r in batch),
+            "page[limit]": max(100, batch_size * 2),
+        }
+        try:
+            payload = json_response(session.get(OMS + "runs", params=params, timeout=60))
+            rows = payload.get("data")
+            if not isinstance(rows, list):
+                raise ValueError("Expected an OMS runs data array")
+        except (requests.RequestException, ValueError, OSError, KeyError) as error:
+            print(f"OMS runs batch {batch[0]}–{batch[-1]} failed ({error}); retrying individually", file=sys.stderr)
+            rows = []
+            for run in batch:
+                try:
+                    if auth is not None:
+                        session.headers.update(auth.authparams()["headers"])
+                    one = json_response(session.get(OMS + "runs", params={
+                        "filter[run_number][EQ]": run, "page[limit]": 10}, timeout=60))
+                    rows.extend(one.get("data") or [])
+                except (requests.RequestException, ValueError, OSError, KeyError) as err:
+                    failed += 1
+                    print(f"OMS run metadata {run} skipped: {err}", file=sys.stderr)
+        for item in rows:
+            attrs = dict(item.get("attributes") or {})
+            run = attrs.get("run_number")
+            if type(run) is not int or run <= 0:
+                continue
+            ts = attrs.get("start_time") or attrs.get("end_time")
+            if not ts:
+                failed += 1
+                continue
+            year = datetime.fromisoformat(str(ts).replace("Z", "+00:00")).year
+            if years and year not in years:
+                continue
+            flat = {k: (";".join(str(x) for x in v) if isinstance(v, list) else ("" if v is None else v))
+                    for k, v in attrs.items()}
+            collected.setdefault(year, {})[run] = flat
+        if (start // batch_size + 1) % 5 == 0 or start + batch_size >= len(runs):
+            total_got = sum(len(v) for v in collected.values())
+            print(f"OMS runs: {total_got}/{len(runs)} collected", flush=True)
+    saved = 0
+    for year, by_run in sorted(collected.items()):
+        path = OMS_RUNS_DATA / f"{year}.csv"
+        existing = {}
+        if path.is_file():
+            with path.open("r", newline="") as handle:
+                for row in csv.DictReader(handle):
+                    if row.get("run_number"):
+                        existing[int(row["run_number"])] = row
+        existing.update(by_run)
+        ordered = [existing[r] for r in sorted(existing)]
+        all_keys = list(dict.fromkeys(["run_number"] + [k for rec in ordered for k in rec]))
+        write_csv(path, all_keys, ordered)
+        saved += len(by_run)
+        print(f"{path}: {len(ordered)} runs saved", flush=True)
     return saved, failed
 
 
@@ -365,9 +518,26 @@ def rr_collect_year(year, session, runs=None):
         record["components"] = rr_component_ranges(ranges)
         if index % 100 == 0 or index == len(records):
             print(f"RR {year}: {index}/{len(records)} runs", flush=True)
-    value = {"runs": records}
-    write_json(metadata_path("rr", year), value)
-    return value
+    ydir = RR_DATA / str(year)
+    write_csv(ydir / "runs.csv", ("run_number", "rr_dataset", "deleted"), [
+        dict(run_number=int(r["run_number"]), rr_dataset=str(r.get("rr_dataset", "")),
+             deleted=bool(r.get("deleted", False)))
+        for r in records
+    ])
+    for comp in ACTIVE_RR_COMPONENTS:
+        crows = []
+        for r in records:
+            rn = int(r["run_number"])
+            for iv in (r.get("components") or {}).get(comp, []):
+                crows.append(dict(
+                    run_number=rn,
+                    start=int(iv["start"]),
+                    end=int(iv["end"]),
+                    status=str(iv["status"]),
+                    comment=str(iv.get("comment", "")),
+                ))
+        write_csv(ydir / f"{comp}.csv", ("run_number", "start", "end", "status", "comment"), crows)
+    return {"runs": records}
 
 
 def selected_runs(years=None):
@@ -376,10 +546,13 @@ def selected_runs(years=None):
               and (not years or any(f"/Run{year}" in row["dataset"] for year in years))}
     if cached:
         return sorted(cached)
-    paths = ([metadata_path("rr", year) for year in years] if years else
-             sorted(RR_DATA.glob("[0-9][0-9][0-9][0-9].json")))
-    runs = {int(run["run_number"]) for path in paths if path.exists()
-            for run in json.loads(path.read_text())["runs"]}
+    paths = ([RR_DATA / str(year) / "runs.csv" for year in years] if years else
+             sorted(RR_DATA.glob("[0-9][0-9][0-9][0-9]/runs.csv")))
+    runs = set()
+    for path in paths:
+        if path.is_file():
+            with path.open("r", newline="") as handle:
+                runs.update(int(row["run_number"]) for row in csv.DictReader(handle))
     if runs:
         return sorted(runs)
     raise ValueError("Run RR metadata first or specify --runs; no Muon0 run list is available")
@@ -387,11 +560,11 @@ def selected_runs(years=None):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("source", choices=("dcs", "oms", "rr", "muon", "golden"))
+    parser.add_argument("source", choices=("dcs", "oms", "oms_runs", "rr", "muon", "golden", "special"))
     parser.add_argument("--years", type=int, nargs="+")
     parser.add_argument("--runs", type=int, nargs="+", help="OMS run selection")
     args = parser.parse_args()
-    if args.runs and args.source != "oms":
+    if args.runs and args.source not in ("oms", "oms_runs"):
         parser.error("--runs is for OMS collection; use --years for annual files")
     if args.runs and any(run <= 0 for run in args.runs):
         parser.error("Run numbers must be positive")
@@ -402,10 +575,24 @@ def main():
         muon_collect(args.years or [2024, 2025, 2026])
     elif args.source == "golden":
         golden_collect(args.years or [2024, 2025, 2026])
+    elif args.source == "special":
+        special_collect(args.years or [2024, 2025, 2026])
     elif args.source == "rr":
         session = rr_session()
         for year in args.years or [2024, 2025, 2026]:
             rr_collect_year(year, session)
+    elif args.source == "oms_runs":
+        try:
+            runs = list(dict.fromkeys(args.runs or selected_runs(args.years)))
+        except (ValueError, OSError) as error:
+            parser.error(str(error))
+        from tsgauth.oidcauth import DeviceAuth
+        auth = DeviceAuth("cmsoms-prod-public", target_client_id="cmsoms-prod")
+        saved, failed = oms_collect_run_metadata(runs, requests.Session(), args.years, auth)
+        print(f"OMS_RUNS: {saved} runs saved, {failed} skipped")
+        if not saved:
+            raise SystemExit(1)
+        return
     else:
         try:
             runs = list(dict.fromkeys(args.runs or selected_runs(args.years)))

@@ -14,7 +14,7 @@ import torch
 
 from src.dataset.build import load_dataset_for_mode
 from src.config import (CAMPAIGNS, DATASET_OUT, DEFAULT_CAMPAIGN, DEFAULT_LS_MODE, DIALS,
-                        EXPERIMENTS, GMM_AE, LS_MODES, PREFIT_OUT, PU_COVERAGE_SPLIT_POLICY, SEED,
+                        EXPERIMENTS, GMM_AE, LS_MODES, PREFIT_OUT, SEED, SPLIT_POLICY,
                         TRAIN_OUT, output_scope)
 from src.models.core import THRESHOLD_QUANTILE, calibrate, load_checkpoint, model_spec
 from src.models.preprocessing import model_features, standardized_inputs, training_context
@@ -202,7 +202,8 @@ def main():
                                     years=args.years, campaign=args.campaign)
     manifest_path = PREFIT_OUT/'complexity'/'manifest.json'
     if not manifest_path.is_file():
-        raise FileNotFoundError(f'Run python -m src.prefit.select_complexity --campaign {args.campaign} first')
+        raise FileNotFoundError(
+            f'Run bash scripts/models/prefit.sh (or python -m src.prefit.complexity --campaign {args.campaign}) first')
     manifest = json.loads(manifest_path.read_text())
     from src.prefit.complexity import CANDIDATES, PU_SAMPLING_POLICY, SELECTION_RULE
 
@@ -214,7 +215,7 @@ def main():
             or manifest['complexity_evaluate_runs'] != dataset['run_split']['complexity_evaluate']
             or manifest['selection_source_sha256'] != dataset['selection_source_sha256']):
         raise ValueError('Complexity selection uses different fitting/evaluation runs or source data')
-    if (dataset.get('split_policy') == PU_COVERAGE_SPLIT_POLICY
+    if (dataset.get('split_policy') == SPLIT_POLICY
             and manifest.get('sampling_policy') != PU_SAMPLING_POLICY):
         raise ValueError('PU coverage requires Gaussian-selection samples covering each populated PU bin')
     dataset['complexity_selection'] = manifest

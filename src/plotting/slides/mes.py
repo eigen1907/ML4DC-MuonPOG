@@ -9,8 +9,17 @@ import mplhep as hep
 import numpy as np
 import pandas as pd
 
-from src.config import EXAMPLES, PROMPT_RECO_PATTERN, REGIONS, SLIDES_OUT, cached_runs, dials_folder
-from src.dataset.dials import load_run_labels
+from src.config import PROMPT_RECO_PATTERN, SLIDES_OUT, cached_runs, dials_folder
+from src.dataset.loader import load_run_labels
+
+# Fixed historical examples, not training or threshold selections.
+REGIONS = {
+    "A": (391550, 391670, 391675, 391677, 391682, 391826, 391906, 391953, 392088, 392090),
+    "B": (393240,),
+    "C": (396727, 396735, 396757, 396763),
+    "D": (398902,),
+}
+EXAMPLES = {"good": (397332,), "bad": (396153, 395723)}
 
 
 def plot_me(input_paths: list[Path], region: str | None = None) -> None:

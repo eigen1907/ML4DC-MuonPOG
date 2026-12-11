@@ -44,10 +44,8 @@ def independent_test(frame):
 
 
 def entries_plot_mask(frame):
-    """Hide the isolated 398647/36–38 observation on Entries axes only."""
-    last = frame['ls_end'] if 'ls_end' in frame else frame.ls_number
-    isolated = frame.run_number.eq(398647) & frame.ls_number.ge(36) & last.le(38)
-    return ~isolated
+    """Retain every observation on Entries axes (no hardcoded run/LS hiding)."""
+    return pd.Series(True, index=frame.index, dtype=bool)
 
 
 def quality_labels(frame):

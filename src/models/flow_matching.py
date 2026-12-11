@@ -20,10 +20,10 @@ from src.config import (CAMPAIGNS, DEFAULT_CAMPAIGN, DIALS, GMM_AE, IDS, LS_MODE
                         PLOTS_MODEL_OUT, PREDICT_OUT, SEED, TRAIN_OUT, output_scope)
 from src.models.core import THRESHOLD_QUANTILE
 from src.models.flow_histograms import prepare
-from src.models.model_03_flow_matching import (
+from src.models.specs.model_03_flow_matching import (
     NAME, SETTINGS, build_model, flow_matching_loss, negative_log_likelihood)
 from src.models.preprocessing import training_context
-from src.plotting.scores import plot_stage, quality_labels
+from src.plotting.models.scores import plot_stage, quality_labels
 from src.models.predict import evaluation
 
 

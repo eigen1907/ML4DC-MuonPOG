@@ -16,7 +16,8 @@ import numpy as np
 import pandas as pd
 
 from src.dataset.grouping import _recorded_luminosity, recorded_pileup
-from src.config import IDS, OMS_DATA
+from src.dataset.metadata_io import load_oms_ls
+from src.config import IDS
 
 
 VERSION = 'count-log-dequant-v1'
@@ -57,14 +58,10 @@ def _pileup(frame):
     native_zero = values.isna() & frame.n_ls.eq(1) & frame.recorded_lumi_pb.eq(0)
     if native_zero.any():
         selected = frame.loc[native_zero]
-        tables = []
-        for year in sorted(selected.era.str[:4].unique()):
-            raw = json.loads((OMS_DATA/f'{year}.json').read_text())['lumisections']
-            table = pd.DataFrame(raw).rename(columns={'lumisection_number': 'ls_number'})
-            tables.append(table[['run_number', 'ls_number', 'pileup']])
+        years = sorted(int(y) for y in selected.era.str[:4].unique())
+        oms = load_oms_ls(years)[['run_number', 'ls_number', 'pileup']]
         matched = selected[['run_number', 'ls_number']].merge(
-            pd.concat(tables, ignore_index=True), on=['run_number', 'ls_number'],
-            how='left', validate='one_to_one')
+            oms, on=['run_number', 'ls_number'], how='left', validate='one_to_one')
         values.loc[native_zero] = matched.pileup.to_numpy(float)
     result = values.to_numpy(float)
     if not np.isfinite(result).all() or (result < 0).any():

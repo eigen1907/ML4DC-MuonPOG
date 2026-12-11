@@ -6,8 +6,10 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from src.config import IDS, OMS_DATA
-from src.models.preprocessing import _moments
+from src.config import IDS
+from src.dataset.loader import CAMPAIGN_FLAGS, _moments
+from src.dataset.metadata_io import load_oms_ls
+from src.dataset.splits import validation_roles
 
 
 def grouping_scope(policy):
@@ -34,14 +36,10 @@ def _recorded_luminosity(frame):
     years = frame.dataset.str.extract(r'/Run(20\d\d)')[0]
     if years.isna().any():
         raise ValueError('Cannot determine OMS years from dataset names')
-    keys, field, tables = ['run_number', 'ls_number'], 'recorded_lumi_per_lumisection', []
-    for year in sorted(years.unique()):
-        payload = json.loads((OMS_DATA/f'{year}.json').read_text())
-        table = pd.DataFrame(payload['lumisections']).rename(columns={'lumisection_number': 'ls_number'})
-        tables.append(table[keys+[field]])
-    matched = frame[keys].merge(pd.concat(tables, ignore_index=True), on=keys,
-                                how='left', validate='many_to_one', sort=False)
-    values = matched[field].to_numpy(dtype=float)
+    keys = ['run_number', 'ls_number']
+    oms = load_oms_ls(sorted(int(y) for y in years.unique()))[keys + ['recorded_lumi']]
+    matched = frame[keys].merge(oms, on=keys, how='left', validate='many_to_one', sort=False)
+    values = matched['recorded_lumi'].to_numpy(dtype=float)
     if not np.isfinite(values).all() or (values < 0).any():
         raise ValueError('Every grouped LS needs finite nonnegative OMS recorded luminosity')
     return values
@@ -49,12 +47,9 @@ def _recorded_luminosity(frame):
 
 def recorded_pileup(frame):
     """Recorded-luminosity-weighted PU for every group, without per-group joins."""
-    tables = []
-    for year in sorted(frame.era.str[:4].unique()):
-        rows = json.loads((OMS_DATA/f'{year}.json').read_text())['lumisections']
-        tables.append(pd.DataFrame(rows)[['run_number', 'lumisection_number',
-                                         'pileup', 'recorded_lumi_per_lumisection']])
-    table = pd.concat(tables).set_index(['run_number', 'lumisection_number'])
+    years = sorted(int(y) for y in frame.era.str[:4].unique())
+    table = load_oms_ls(years)[['run_number', 'ls_number', 'pileup', 'recorded_lumi']].set_index(
+        ['run_number', 'ls_number'])
     if table.index.duplicated().any():
         raise ValueError('Duplicate OMS run/LS records')
     counts = frame.n_ls.to_numpy(int)
@@ -65,7 +60,7 @@ def recorded_pileup(frame):
     keys = pd.MultiIndex.from_arrays([np.repeat(frame.run_number, counts),
                                      np.repeat(frame.ls_number, counts)+offsets])
     matched = table.reindex(keys)
-    lumi = matched.recorded_lumi_per_lumisection.to_numpy(float)
+    lumi = matched.recorded_lumi.to_numpy(float)
     pu = matched.pileup.to_numpy(float)
     if not np.isfinite(lumi).all() or (lumi < 0).any():
         raise ValueError('Missing OMS recorded luminosity inside a group')
@@ -84,8 +79,6 @@ def group_lumisections(dataset, *, min_recorded_lumi=1.):
     Short tails join the preceding complete group within the same segment.
     Entire segments below the luminosity target are counted and omitted.
     """
-    from src.dataset.dials import CAMPAIGN_FLAGS, validation_roles
-
     if (isinstance(min_recorded_lumi, bool) or not np.isfinite(min_recorded_lumi)
             or min_recorded_lumi <= 0 or dataset.get('ls_grouping')):
         raise ValueError('Expected an ungrouped dataset and a positive luminosity target')
