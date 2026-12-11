@@ -1,7 +1,7 @@
 """Mean/std autoencoder using signed histogram axes, without external inputs."""
 
-from scripts.models.config import TWO_FEATURE_AE
-from scripts.models.networks import AutoEncoder
+from src.config import TWO_FEATURE_AE
+from src.models.networks import AutoEncoder
 
 NAME = TWO_FEATURE_AE
 KIND = 'moments'

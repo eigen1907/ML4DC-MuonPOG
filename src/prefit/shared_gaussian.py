@@ -6,7 +6,7 @@ from numbers import Integral
 
 import numpy as np
 
-from scripts.models.gaussian import SCALE_FLOOR_BINS, fit_reference
+from src.prefit.gaussian import SCALE_FLOOR_BINS, fit_reference
 
 
 def component_counts(components, n_mes):

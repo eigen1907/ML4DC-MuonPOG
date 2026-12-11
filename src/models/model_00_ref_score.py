@@ -2,7 +2,7 @@
 
 import numpy as np
 
-from scripts.models.config import REFERENCE_SCORE
+from src.config import REFERENCE_SCORE
 
 
 NAME = REFERENCE_SCORE

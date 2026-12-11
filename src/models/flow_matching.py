@@ -15,16 +15,16 @@ from scipy.stats import spearmanr
 from sklearn.metrics import roc_auc_score
 import torch
 
-from scripts.data.dials import load_dataset
-from scripts.data.grouping import group_lumisections
-from scripts.models.config import CAMPAIGNS, DIALS, IDS, LS_MODES, OUT, SEED, GMM_DEVIANCE
-from scripts.models.core import THRESHOLD_QUANTILE
-from scripts.models.flow_histograms import prepare
-from scripts.models.model_05_flow_matching import (
+from src.dataset.build import load_dataset_for_mode
+from src.config import (CAMPAIGNS, DEFAULT_CAMPAIGN, DIALS, GMM_AE, IDS, LS_MODES,
+                        PLOTS_MODEL_OUT, PREDICT_OUT, SEED, TRAIN_OUT, output_scope)
+from src.models.core import THRESHOLD_QUANTILE
+from src.models.flow_histograms import prepare
+from src.models.model_03_flow_matching import (
     NAME, SETTINGS, build_model, flow_matching_loss, negative_log_likelihood)
-from scripts.models.preprocessing import training_context
-from scripts.plotting.scores import plot_stage, quality_labels
-from scripts.predict import evaluation
+from src.models.preprocessing import training_context
+from src.plotting.scores import plot_stage, quality_labels
+from src.models.predict import evaluation
 
 
 def fit(values, conditions, frame, settings):
@@ -124,12 +124,12 @@ def solver_check(model, values, conditions, frame, settings):
 
 def compare_gmm(scores, threshold, mode, campaign):
     """Use identical independent held-out intervals if matching GMM results exist."""
-    source = OUT/'predict'/campaign/mode/GMM_DEVIANCE
+    source = PREDICT_OUT/output_scope(mode, campaign=campaign)/GMM_AE
     if not all((source/name).is_file() for name in ('scores.parquet', 'metrics.json')):
         return dict(status='pending', reason='Matching GMM predictions are not available yet')
     baseline = pd.read_parquet(source/'scores.parquet')
     metadata = json.loads((source/'metrics.json').read_text())
-    if metadata.get('campaign') != campaign or metadata.get('experiment') != GMM_DEVIANCE:
+    if metadata.get('campaign') != campaign or metadata.get('experiment') != GMM_AE:
         raise ValueError('GMM comparison metadata belongs to a different experiment/campaign')
     key = IDS+(['ls_end', 'n_ls'] if 'n_ls' in scores else [])
     current = scores.loc[scores.split.eq('test') & scores.common_test]
@@ -137,7 +137,7 @@ def compare_gmm(scores, threshold, mode, campaign):
     joined = current.merge(other[key+['flagged']], on=key, validate='one_to_one',
                            how='outer', indicator=True, suffixes=('', '_gmm'))
     if not joined._merge.eq('both').all():
-        raise ValueError('GMM and Flow Matching do not share identical blind Test intervals')
+        return dict(status='incompatible', reason='GMM and Flow Matching use different blind Test intervals')
     records = []
     for label in quality_labels(current).unique():
         selected = joined.loc[quality_labels(joined).eq(label)]
@@ -184,23 +184,22 @@ def quality_summary(scores):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--campaign', choices=CAMPAIGNS, default='02_json_dcs_rr_muon')
+    parser.add_argument('--campaign', choices=CAMPAIGNS, default=DEFAULT_CAMPAIGN)
     parser.add_argument('--ls-mode', choices=LS_MODES, required=True)
     args = parser.parse_args()
     torch.set_num_threads(4)
     torch.set_num_interop_threads(1)
     torch.use_deterministic_algorithms(True)
-    relative = Path(args.campaign)/args.ls_mode/NAME
-    model_folder, prediction_folder, plot_folder = [OUT/category/relative
-        for category in ('model', 'predict', 'plots')]
+    relative = output_scope(args.ls_mode, campaign=args.campaign)/NAME
+    model_folder = TRAIN_OUT/relative
+    prediction_folder = PREDICT_OUT/relative
+    plot_folder = PLOTS_MODEL_OUT/relative
     for folder in (model_folder, prediction_folder, plot_folder):
         folder.mkdir(parents=True, exist_ok=True)
     model_path = model_folder/'model.pt'
     checkpoint = torch.load(model_path, map_location='cpu', weights_only=False) if model_path.exists() else None
-    dataset = load_dataset(DIALS, split=True, years=[2024, 2025, 2026],
-                           quality_split=True, campaign=args.campaign)
-    if args.ls_mode == 'ls_group_1pb':
-        dataset = group_lumisections(dataset, min_recorded_lumi=1.)
+    dataset = load_dataset_for_mode(args.ls_mode, root=DIALS,
+                                    years=(2024, 2025, 2026), campaign=args.campaign)
     selection = training_context(dataset)
     frame = dataset['frame'].copy()
     if checkpoint is not None and (checkpoint['signature'] != selection['signature']

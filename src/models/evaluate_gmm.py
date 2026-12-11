@@ -1,4 +1,4 @@
-"""Evaluate masked GMM MSE/deviance models and deviance p-value diagnostics."""
+"""Evaluate masked GMM deviance model and build the fixed Train reference baseline."""
 
 import argparse
 import hashlib
@@ -10,16 +10,17 @@ import numpy as np
 import pandas as pd
 from scipy.stats import chi2
 
-from scripts.data.dials import apply_quality_splits, fingerprint, load_dataset, matching_cached_rows, select_mes
-from scripts.data.grouping import grouping_scope, replay_grouping
-from scripts.models.config import (CAMPAIGNS, DEFAULT_CAMPAIGN, DIALS, GMM_MSE, GMM_DEVIANCE,
-                                   GMM_ME_NORM_DEVIANCE, GMM_FEATURE_DEVIANCE, GMM_16_DEVIANCE, GMM_16_ME_NORM_DEVIANCE, IDS, OUT,
-                                   REFERENCE_SCORE, MAIN_PREDICTIONS, output_scope)
-from scripts.models.core import NORMALIZATION_QUANTILE, THRESHOLD_QUANTILE, load_checkpoint, model_spec, normalized_max, score_terms
-from scripts.plotting.scores import history_for, plot_stage, quality_labels
+from src.dataset.build import load_dataset_for_checkpoint
+from src.dataset.dials import fingerprint, matching_cached_rows, select_mes
+from src.dataset.grouping import grouping_scope
+from src.config import (CAMPAIGNS, DEFAULT_CAMPAIGN, DIALS, GMM_AE, IDS, MAIN_PREDICTIONS,
+                        PLOTS_MODEL_OUT, PREDICT_OUT, REFERENCE_SCORE, SUMMARY_OUT, TRAIN_OUT,
+                        output_scope)
+from src.models.core import NORMALIZATION_QUANTILE, THRESHOLD_QUANTILE, load_checkpoint, normalized_max, score_terms
+from src.plotting.scores import history_for, plot_stage, quality_labels
 
 
-DIAGNOSTIC_PREFIXES = ('term_', 'raw_term_', 'pearson_', 'p_deviance_',
+DIAGNOSTIC_PREFIXES = ('term_', 'pearson_', 'p_deviance_',
                        'p_pearson_', 'expected_low_fraction_', 'native_count_')
 
 
@@ -143,19 +144,18 @@ def paired_summary(frame, baseline, cut, baseline_cut):
     return pd.DataFrame(rows)
 
 
-def compare_baseline(source, metadata, frame, saved):
+def compare_baseline(summary_dir, metadata, frame, saved):
     """Keep the original campaign immutable; never recalibrate on paired Test."""
-    feature_comparison = saved['experiment'] == GMM_FEATURE_DEVIANCE
-    campaign = saved['campaign'] if feature_comparison else DEFAULT_CAMPAIGN
-    experiment = GMM_DEVIANCE if feature_comparison else saved['experiment']
-    if saved['campaign'] == DEFAULT_CAMPAIGN and not feature_comparison:
+    if saved['campaign'] == DEFAULT_CAMPAIGN:
         return
+    campaign, experiment = DEFAULT_CAMPAIGN, saved['experiment']
     scope = output_scope(grouping_scope(saved.get('ls_grouping')), campaign=campaign)
-    baseline = OUT/'predict'/scope/experiment
+    baseline = PREDICT_OUT/scope/experiment
     paths = (baseline/'metrics.json', baseline/'scores.parquet')
-    status_path = source/'baseline_comparison.json'
+    summary_dir.mkdir(parents=True, exist_ok=True)
+    status_path = summary_dir/'baseline_comparison.json'
     if not all(path.is_file() for path in paths):
-        (source/'baseline_comparison.csv').unlink(missing_ok=True)
+        (summary_dir/'baseline_comparison.csv').unlink(missing_ok=True)
         status_path.write_text(json.dumps(dict(status='baseline_pending', baseline=str(baseline),
             reason='Matching baseline predictions are not available yet; no model was refitted'), indent=2)+'\n')
         print(f'Paired baseline comparison deferred: {baseline}', flush=True)
@@ -169,20 +169,22 @@ def compare_baseline(source, metadata, frame, saved):
             or record['checkpoint_sha256'] != protected[checkpoint]
             or record['threshold'] != original['threshold']):
         raise ValueError('Baseline predictions do not match the frozen experiment and calibration')
-    if feature_comparison:
-        if (original['signature'] != saved['signature'] or original['run_split'] != saved['run_split']
-                or original['basis_sha256'] != saved['basis_sha256']):
-            raise ValueError('Feature-loss comparison requires the same data, splits and Prefits')
-        np.testing.assert_array_equal(original['scaler'].mean_, saved['scaler'].mean_)
-        np.testing.assert_array_equal(original['scaler'].scale_, saved['scaler'].scale_)
     old = pd.read_parquet(paths[1])
     blind = set(frame.loc[frame.split.eq('test') & frame.common_test, 'run_number'])
+    old_blind = set(old.loc[old.split.eq('test') & old.common_test, 'run_number'])
+    if old_blind != blind or (record.get('data_fingerprint') != metadata.get('data_fingerprint')
+            and old.loc[old.split.eq('test') & old.common_test].shape[0] != frame.loc[frame.split.eq('test') & frame.common_test].shape[0]):
+        (summary_dir/'baseline_comparison.csv').unlink(missing_ok=True)
+        status_path.write_text(json.dumps(dict(status='baseline_incompatible', baseline=str(baseline),
+            reason='Saved baseline uses a different dataset population or common-Test holdout; comparison deferred'), indent=2)+'\n')
+        print(f'Paired baseline comparison deferred (different dataset): {baseline}', flush=True)
+        return
     for name, model in (('new', saved), ('baseline', original)):
         developing = set().union(*(set(runs) for role, runs in model['run_split'].items() if role != 'test'))
         if blind & developing:
             raise ValueError(f'Paired Test overlaps {name} fitting or validation runs')
     comparison = paired_summary(frame, old, saved['threshold'], original['threshold'])
-    comparison.to_csv(source/'baseline_comparison.csv', index=False)
+    comparison.to_csv(summary_dir/'baseline_comparison.csv', index=False)
     status_path.write_text(json.dumps(dict(status='complete', baseline=str(baseline),
         campaign=saved['campaign'], experiment=saved['experiment'], quantile=saved['quantile'],
         cohort='Identical LS intervals in both frozen physical-run Test holdouts',
@@ -194,7 +196,7 @@ def compare_baseline(source, metadata, frame, saved):
     for path, digest in protected.items():
         if sha256(path) != digest:
             raise AssertionError(f'Frozen baseline changed: {path}')
-    print(f'Paired baseline comparison saved: {source}/baseline_comparison.csv', flush=True)
+    print(f'Paired baseline comparison saved: {summary_dir}/baseline_comparison.csv', flush=True)
 
 
 def write_scales(path, names, scales, terms, monitor):
@@ -202,24 +204,17 @@ def write_scales(path, names, scales, terms, monitor):
         observed_monitoring_points=np.isfinite(terms[monitor]).sum(0))).to_csv(path, index=False)
 
 
-def raw_deviance_column(saved, me):
-    """Keep count-model diagnostics separate from the weighted alarm score."""
-    prefix = 'raw_term' if saved['settings'].get('loss_normalization') in ('me', 'me_bin') else 'term'
-    return f'{prefix}_{me}'
-
-
 def validate_statistics(saved, frame, terms):
     """Check the raw-count score and its explicitly approximate chi-square p-values."""
     train = np.flatnonzero(frame.split.eq('train'))
     evaluated = frame.split.isin(('train', 'validation', 'test')).to_numpy()
     if (saved['settings'].get('loss') != 'input_histogram_deviance'
-            or saved['settings'].get('loss_normalization') not in (None, 'me', 'me_bin')
             or saved['quantile'] != THRESHOLD_QUANTILE or saved['training_ls'] != len(train)
             or not frame.iloc[train].quality_pass.all()
             or not frame.iloc[train].campaign_pass.all()):
         raise ValueError('Expected raw-count deviance trained only on selected Good observations')
     for me, axis in enumerate(saved['axes']):
-        raw = frame[raw_deviance_column(saved, me)].to_numpy(float)
+        raw = frame[f'term_{me}'].to_numpy(float)
         native_count = frame[f'native_count_{me}'].to_numpy(float)
         observed = evaluated & (native_count > 0)
         if (not np.isfinite(native_count[evaluated]).all()
@@ -246,124 +241,14 @@ def validate_statistics(saved, frame, terms):
             raise ValueError('Expected a fraction of sparse expected bins in [0, 1]')
 
 
-def validate_weighted_deviance(saved, frame, terms, checkpoint=None):
-    """Validate frozen 03 Good-Train scales, not a chi-square transformation."""
-    info = saved['loss_normalization']
-    train = np.flatnonzero(frame.split.eq('train'))
-    mode = saved['settings'].get('loss_normalization')
-    reference_experiment = getattr(model_spec(saved['experiment']), 'REFERENCE_EXPERIMENT', GMM_DEVIANCE)
-    reference = ('Frozen 03 Good Train whole-ME deviance' if mode == 'me'
-                 else 'Frozen 03 Good Train deviance contributions')
-    if (mode not in ('me', 'me_bin') or info['mode'] != mode
-            or info['reference'] != reference
-            or info['source_experiment'] != reference_experiment
-            or info['quantile'] != NORMALIZATION_QUANTILE
-            or info['training_observations'] != len(train)
-            or info['training_rows_sha256'] != hashlib.sha256(train.astype('<i8').tobytes()).hexdigest()
-            or info['numerical_floor'] != 1e-6
-            or (mode == 'me_bin' and info['floor_fraction'] != .01)):
-        raise ValueError('Expected frozen Good-Train deviance normalization provenance')
-    source = Path(info['source_checkpoint'])
-    if checkpoint is not None:
-        adjacent = Path(checkpoint).parent.parent/reference_experiment/'model.pt'
-        if adjacent.is_file():
-            source = adjacent
-    if not source.is_file():
-        scope = output_scope(grouping_scope(saved.get('ls_grouping')), campaign=saved['campaign'])
-        source = OUT/'model'/scope/reference_experiment/'model.pt'
-    digest = info['source_checkpoint_sha256']
-    if (not isinstance(digest, str) or len(digest) != 64
-            or any(char not in '0123456789abcdef' for char in digest)):
-        raise ValueError('Expected the frozen source checkpoint SHA256')
-    if source.is_file():
-        if sha256(source) != digest:
-            raise ValueError('Normalization source checkpoint has changed')
-        _, original, _ = load_checkpoint(source)
-        if (original['experiment'] != reference_experiment or original['signature'] != saved['signature']
-                or original['run_split'] != saved['run_split']
-                or original['basis_sha256'] != saved['basis_sha256']):
-            raise ValueError('Normalization source uses another Train cohort or basis')
-    n_mes = len(saved['axes'])
-    me_scales = np.asarray(saved['me_loss_scales'], dtype=float)
-    if (len(info['per_me']) != n_mes or me_scales.shape != (n_mes,)
-            or not np.isfinite(me_scales).all() or (me_scales < info['numerical_floor']).any()):
-        raise ValueError('Every ME needs a positive fixed deviance scale')
-    if mode == 'me':
-        if 'loss_scales' in saved:
-            raise ValueError('ME-only normalization must not contain bin scales')
-        for me, (scale, axis, record) in enumerate(zip(me_scales, saved['axes'], info['per_me'])):
-            observed_train = int((frame.iloc[train][f'native_count_{me}'] > 0).sum())
-            if (record.get('estimator') != 'whole_me_deviance_quantile'
-                    or record['me'] != saved['me_names'][me] or record['observed'] != observed_train
-                    or record['native_bins'] != len(axis['edges'])-1
-                    or record['quantile'] != info['quantile']
-                    or not np.isfinite(record['me_scale_raw']) or record['me_scale_raw'] < 0
-                    or not np.isclose(scale, max(info['numerical_floor'], record['me_scale_raw']),
-                                      rtol=1e-12, atol=0)):
-                raise ValueError('Malformed fixed Good-Train whole-ME deviance scale')
-            np.testing.assert_allclose(terms[:, me], frame[f'raw_term_{me}']/scale,
-                                       rtol=1e-12, atol=1e-12, equal_nan=True)
-        return
-    if len(saved['loss_scales']) != n_mes:
-        raise ValueError('Every ME needs fixed native-bin deviance scales')
-    for me, (scale, me_scale, axis, record) in enumerate(zip(
-            saved['loss_scales'], me_scales, saved['axes'], info['per_me'])):
-        scale = np.asarray(scale, dtype=float)
-        expected_floor = max(info['numerical_floor'], info['floor_fraction']*record['baseline_me_scale'])
-        observed_train = int((frame.iloc[train][f'native_count_{me}'] > 0).sum())
-        if (scale.shape != (len(axis['edges'])-1,) or not np.isfinite(scale).all()
-                or record['me'] != saved['me_names'][me] or record['observed'] != observed_train
-                or record['native_bins'] != len(scale) or record['quantile'] != info['quantile']
-                or not np.isfinite(record['baseline_me_scale']) or record['baseline_me_scale'] < 0
-                or not np.isclose(record['floor'], expected_floor, rtol=1e-12, atol=0)
-                or (scale < record['floor']).any()):
-            raise ValueError('Malformed fixed Good-Train deviance bin scales')
-        raw = frame[f'raw_term_{me}'].to_numpy(float)
-        observed = np.isfinite(raw)
-        if (np.any(terms[observed, me] < raw[observed]/(scale.max()*me_scale)*(1-1e-8)-1e-12)
-                or np.any(terms[observed, me] > raw[observed]/(scale.min()*me_scale)*(1+1e-8)+1e-12)):
-            raise ValueError('Weighted deviance falls outside its positive scale bounds')
-
-
-def validate_mse(saved, frame, terms):
-    """Check the Good-Train bin scales shared by MSE learning and scoring."""
-    train = np.flatnonzero(frame.split.eq('train'))
-    info = saved['loss_normalization']
-    if (saved['settings'].get('loss') != 'input_histogram_mse'
-            or saved['settings'].get('loss_normalization') != 'bin' or info['mode'] != 'bin'
-            or info['reference'] != 'Good Train mean Prefit histogram'
-            or info['quantile'] != NORMALIZATION_QUANTILE
-            or info['training_observations'] != len(train) or saved['training_ls'] != len(train)
-            or info['training_rows_sha256'] != hashlib.sha256(train.astype('<i8').tobytes()).hexdigest()
-            or not frame.iloc[train].quality_pass.all()
-            or not frame.iloc[train].campaign_pass.all()):
-        raise ValueError('Expected bin-normalized MSE trained only on selected Good observations')
-    if len(saved['loss_scales']) != len(saved['axes']) or len(info['per_me']) != len(saved['axes']):
-        raise ValueError('Every ME needs its Train bin scales and provenance')
-    for me, (scale, record, axis) in enumerate(zip(saved['loss_scales'], info['per_me'], saved['axes'])):
-        scale = np.asarray(scale, dtype=float)
-        if (scale.shape != (len(axis['edges'])-1,) or not np.isfinite(scale).all() or (scale <= 0).any()
-                or record['me'] != saved['me_names'][me] or record['quantile'] != info['quantile']
-                or not 0 < record['observed'] <= len(train)
-                or not np.isfinite(record['floor']) or record['floor'] <= 0
-                or (scale < record['floor']).any()):
-            raise ValueError('Malformed positive Train bin scale or provenance')
-        raw = frame[f'raw_term_{me}'].to_numpy(float)
-        observed = np.isfinite(raw)
-        np.testing.assert_array_equal(np.isfinite(terms[:, me]), observed)
-        if np.isinf(raw).any() or (raw[observed] < 0).any() or (terms[observed, me] < 0).any():
-            raise ValueError('Expected nonnegative raw and bin-normalized ME errors')
-        if (np.any(terms[observed, me] < raw[observed]/scale.max()*(1-1e-8)-1e-12)
-                or np.any(terms[observed, me] > raw[observed]/scale.min()*(1+1e-8)+1e-12)):
-            raise ValueError('Normalized MSE falls outside its positive bin-scale bounds')
-
-
 def reference_scores(source, metadata, frame, saved, checkpoint, scope):
-    from scripts.models.model_00_ref_score import reference_terms
+    from src.models.model_00_ref_score import reference_terms
 
-    output = OUT/'predict'/scope/REFERENCE_SCORE
+    output = PREDICT_OUT/scope/REFERENCE_SCORE
     output.mkdir(parents=True, exist_ok=True)
-    model_output = OUT/'model'/scope/REFERENCE_SCORE
+    summary_dir = SUMMARY_OUT/scope/REFERENCE_SCORE
+    summary_dir.mkdir(parents=True, exist_ok=True)
+    model_output = TRAIN_OUT/scope/REFERENCE_SCORE
     reference_path = model_output/'reference.npz'
     arrays = {}
     for i, (basis, axis) in enumerate(zip(saved['basis'], saved['axes'])):
@@ -402,12 +287,8 @@ def reference_scores(source, metadata, frame, saved, checkpoint, scope):
         terms = scores[[f'term_{i}' for i in range(len(saved['me_names']))]].to_numpy(float)
         print(f'Compatible reference terms reused: {output}', flush=True)
     else:
-        dataset = load_dataset(DIALS, split=False, years=metadata['years'],
-                               prompt_reco=metadata['prompt_reco'], campaign=saved['campaign'])
-        dataset = apply_quality_splits(dataset, saved['run_split'], policy=saved['split_policy'],
-                                       campaign=saved['campaign'])
-        if saved.get('ls_grouping'):
-            dataset = replay_grouping(dataset, saved['ls_grouping'])
+        dataset = load_dataset_for_checkpoint(saved, data=DIALS, years=metadata['years'],
+                                              prompt_reco=metadata['prompt_reco'])
         dataset = select_mes(dataset, saved['me_names'])
         if (fingerprint(dataset) != metadata['data_fingerprint']
                 or not dataset['frame'][columns].equals(frame[columns])):
@@ -422,9 +303,8 @@ def reference_scores(source, metadata, frame, saved, checkpoint, scope):
         np.testing.assert_allclose(scores.anomaly_score, values, rtol=1e-12, atol=1e-12)
         validate_flags(scores, values, cut)
         np.testing.assert_allclose(old['threshold'], cut, rtol=1e-12, atol=0)
-        if saved['experiment'] != GMM_ME_NORM_DEVIANCE:
-            plot_stage(scores, None, cut, OUT/'plots'/scope/REFERENCE_SCORE,
-                       me_names=saved['me_names'], me_scales=scales)
+        plot_stage(scores, None, cut, PLOTS_MODEL_OUT/scope/REFERENCE_SCORE,
+                   me_names=saved['me_names'], me_scales=scales, campaign=saved['campaign'])
         print(f'Compatible reference snapshot preserved: {output}', flush=True)
         return
     scores = frame[columns].assign(anomaly_score=values,
@@ -432,9 +312,9 @@ def reference_scores(source, metadata, frame, saved, checkpoint, scope):
     for me in range(terms.shape[1]):
         scores[f'term_{me}'] = terms[:, me]
     scores.to_parquet(score_path, index=False)
-    write_scales(output/'scales.csv', saved['me_names'], scales, terms, monitor)
+    write_scales(summary_dir/'scales.csv', saved['me_names'], scales, terms, monitor)
     pd.DataFrame(summary(frame, values, cut, REFERENCE_SCORE)).assign(quantile=THRESHOLD_QUANTILE).to_csv(
-        output/'summary.csv', index=False)
+        summary_dir/'summary.csv', index=False)
     record = dict(experiment=REFERENCE_SCORE, description='Fixed Good-Train GMM reference; no AE inference',
         campaign=saved['campaign'],
         checkpoint=os.path.relpath(checkpoint.resolve(), output.resolve()), quantile=THRESHOLD_QUANTILE,
@@ -446,7 +326,7 @@ def reference_scores(source, metadata, frame, saved, checkpoint, scope):
         calibration=dict(ls=int(calibration.sum()),
         flagged_fraction=float((values[calibration] > cut).mean())),
         scores_sha256=sha256(score_path), **identity)
-    from scripts.predict import evaluation
+    from src.models.predict import evaluation
 
     record['evaluation'] = evaluation(scores)
     record['complexity_selection'] = saved['complexity_selection']
@@ -468,8 +348,8 @@ def reference_scores(source, metadata, frame, saved, checkpoint, scope):
         ls_grouping=saved.get('ls_grouping'), **identity)
     scoring['complexity_selection'] = saved['complexity_selection']
     (model_output/'scoring.json').write_text(json.dumps(scoring, indent=2)+'\n')
-    plot_stage(scores, None, cut, OUT/'plots'/scope/REFERENCE_SCORE,
-               me_names=saved['me_names'], me_scales=scales)
+    plot_stage(scores, None, cut, PLOTS_MODEL_OUT/scope/REFERENCE_SCORE,
+               me_names=saved['me_names'], me_scales=scales, campaign=saved['campaign'])
     print(f'Reference-only results saved: {output} (threshold={cut:.6g})', flush=True)
 
 
@@ -484,39 +364,26 @@ def main():
     if spec.KIND == 'gmm':
         selection = saved['complexity_selection']
         counts = [len(item['weights']) for item in saved['basis']]
-        fixed = getattr(spec, 'COMPONENTS', None)
-        expected = selection['components'] if fixed is None else [fixed]*len(saved['me_names'])
         if (saved['campaign'] not in CAMPAIGNS or selection['campaign'] != saved['campaign']
                 or selection['me_names'] != saved['me_names']
-                or expected != counts
-                or (fixed is not None and (selection.get('component_policy') != 'fixed_per_me'
-                                          or selection.get('applied_components') != counts))):
+                or selection['components'] != counts):
             raise ValueError('Selected Gaussian counts differ from the saved campaign')
         settings['components'] = counts
-    modes = {GMM_MSE: 'loss_norm_max', GMM_DEVIANCE: 'deviance_max', GMM_FEATURE_DEVIANCE: 'deviance_max',
-             GMM_ME_NORM_DEVIANCE: 'norm_me_deviance_max',
-             GMM_16_DEVIANCE: 'deviance_max', GMM_16_ME_NORM_DEVIANCE: 'norm_me_deviance_max'}
-    mode = modes.get(spec.NAME)
-    if (spec.KIND != 'gmm' or mode is None
+    if (spec.KIND != 'gmm' or spec.NAME != GMM_AE
             or metadata.get('experiment') != spec.NAME
-            or saved.get('score_mode') != mode or saved['settings'] != settings
+            or saved.get('score_mode') != 'deviance_max' or saved['settings'] != settings
             or metadata.get('campaign') != saved.get('campaign')
             or sha256(checkpoint) != metadata['checkpoint_sha256']
             or metadata.get('quantile') != saved.get('quantile')
             or saved.get('quantile') != THRESHOLD_QUANTILE
             or metadata.get('score_mode') != saved.get('score_mode')):
-        raise ValueError('Expected GMM predictions matching the current calibration quantile')
+        raise ValueError('Expected 02_ae_gmm predictions matching the current calibration quantile')
     protected = {path: sha256(path) for path in (checkpoint, source/'scores.parquet', source/'metrics.json')}
     frame = pd.read_parquet(source/'scores.parquet')
     scope = output_scope(grouping_scope(saved.get('ls_grouping')), campaign=saved['campaign'])
     _, calibration = roles(frame, saved)
     terms = frame[[f'term_{i}' for i in range(len(saved['me_names']))]].to_numpy(float)
-    if saved['settings']['loss'] == 'input_histogram_deviance':
-        validate_statistics(saved, frame, terms)
-        if saved['settings'].get('loss_normalization') in ('me', 'me_bin'):
-            validate_weighted_deviance(saved, frame, terms, checkpoint)
-    else:
-        validate_mse(saved, frame, terms)
+    validate_statistics(saved, frame, terms)
     scales = np.ones(terms.shape[1])
     np.testing.assert_allclose(scales, saved['me_scales'], rtol=1e-12, atol=0)
     values = score_terms(terms, saved)
@@ -527,17 +394,18 @@ def main():
     if not np.isclose(threshold(values, calibration), cut, rtol=1e-12, atol=0):
         raise ValueError('Good calibration does not reproduce the saved threshold')
     validate_flags(frame, values, cut)
+    summary_dir = SUMMARY_OUT/scope/spec.NAME
+    summary_dir.mkdir(parents=True, exist_ok=True)
     pd.DataFrame(summary(frame, values, cut, saved['score_mode'])).assign(quantile=saved['quantile']).to_csv(
-        source/'summary.csv', index=False)
-    plot_stage(frame, history_for(checkpoint), cut, OUT/'plots'/scope/spec.NAME,
-               me_names=saved['me_names'], me_scales=saved['me_scales'])
-    if getattr(spec, 'CREATE_REFERENCE', True) and getattr(spec, 'COMPONENTS', None) is None:
-        reference_scores(source, metadata, frame, saved, checkpoint, scope)
-    compare_baseline(source, metadata, frame, saved)
+        summary_dir/'summary.csv', index=False)
+    plot_stage(frame, history_for(checkpoint), cut, PLOTS_MODEL_OUT/scope/spec.NAME,
+               me_names=saved['me_names'], me_scales=saved['me_scales'], campaign=saved['campaign'])
+    reference_scores(source, metadata, frame, saved, checkpoint, scope)
+    compare_baseline(summary_dir, metadata, frame, saved)
     for path, digest in protected.items():
         if sha256(path) != digest:
             raise AssertionError(f'Frozen source changed: {path}')
-    print(f'GMM plots saved: output/plots/{scope}/{spec.NAME}', flush=True)
+    print(f'GMM plots saved: {PLOTS_MODEL_OUT / scope / spec.NAME}', flush=True)
 
 
 if __name__ == '__main__':

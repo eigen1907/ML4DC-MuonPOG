@@ -15,8 +15,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from scripts.data.grouping import _recorded_luminosity, recorded_pileup
-from scripts.models.config import IDS
+from src.dataset.grouping import _recorded_luminosity, recorded_pileup
+from src.config import IDS, OMS_DATA
 
 
 VERSION = 'count-log-dequant-v1'
@@ -59,7 +59,7 @@ def _pileup(frame):
         selected = frame.loc[native_zero]
         tables = []
         for year in sorted(selected.era.str[:4].unique()):
-            raw = json.loads((Path('data/oms')/f'{year}.json').read_text())['lumisections']
+            raw = json.loads((OMS_DATA/f'{year}.json').read_text())['lumisections']
             table = pd.DataFrame(raw).rename(columns={'lumisection_number': 'ls_number'})
             tables.append(table[['run_number', 'ls_number', 'pileup']])
         matched = selected[['run_number', 'ls_number']].merge(

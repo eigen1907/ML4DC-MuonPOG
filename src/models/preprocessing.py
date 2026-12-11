@@ -8,7 +8,7 @@ from zipfile import BadZipFile
 
 import numpy as np
 
-from scripts.models.config import OUT, PU_COVERAGE_SPLIT_POLICY, SEED
+from src.config import PREFIT_OUT, PU_COVERAGE_SPLIT_POLICY, SEED
 
 
 def standardized_inputs(features, mask, scaler):
@@ -31,7 +31,7 @@ def prefit_kind(basis, free):
 
 def _prefit_identity(dataset, basis):
     """Hash the actual observations, independent of their quality labels."""
-    from scripts.models.shared_gaussian import basis_fingerprint
+    from src.prefit.shared_gaussian import basis_fingerprint
 
     data = hashlib.sha256()
     columns = ['dataset', 'run_number', 'ls_number']
@@ -50,7 +50,7 @@ def _prefit_controls(settings, free):
     controls = dict(version='prefit-v2', free=bool(free),
                     weight_iterations=int(settings['weight_iterations']), prior=0)
     if free:
-        from scripts.models.free_gaussian import MAX_COMPONENT_ELEMENTS
+        from src.prefit.free_gaussian import MAX_COMPONENT_ELEMENTS
 
         controls.update(iterations=int(settings.get('prefit_iterations', 60)),
                         lr=float(settings.get('prefit_lr', .04)),
@@ -90,7 +90,7 @@ def _validate_prefit(result, dataset, basis, free):
 
 def _cached_prefit(dataset, basis, settings, free, identity=None):
     """Share fixed/free prefit results between training, prediction and models."""
-    from scripts.models.shared_gaussian import fit_weights
+    from src.prefit.shared_gaussian import fit_weights
 
     identity = _prefit_identity(dataset, basis) if identity is None else identity
     controls = _prefit_controls(settings, free)
@@ -98,7 +98,7 @@ def _cached_prefit(dataset, basis, settings, free, identity=None):
                     controls=controls, rows=len(dataset['frame']), me_names=dataset['me_names'])
     key = hashlib.sha256(json.dumps(manifest, sort_keys=True).encode()).hexdigest()
     kind = prefit_kind(basis, free)
-    path = OUT/'dataset'/'prefit'/kind/(key+'.npz')
+    path = PREFIT_OUT/kind/(key+'.npz')
     use_disk = dataset.get('cache_prefit', True)
     cached = dataset.get('_shape_cache')
     if cached is not None and cached[0] == key:
@@ -133,7 +133,7 @@ def _cached_prefit(dataset, basis, settings, free, identity=None):
                                        if item.get('me') in dataset['me_names']])
             print(f'Reused independent {kind} prefits for {len(basis)} selected MEs', flush=True)
         elif free:
-            from scripts.models.free_gaussian import prefit_free
+            from src.prefit.free_gaussian import prefit_free
 
             fixed = _cached_prefit(dataset, basis, settings, False, identity)
             result = prefit_free(dataset['histograms'], basis, settings,
@@ -196,7 +196,7 @@ def _moments(counts, low, high, order=2):
 
 def training_context(dataset):
     """Select Good Train/Validation observations and preserve independent Test flags."""
-    from scripts.data.dials import fingerprint, validation_roles
+    from src.dataset.dials import fingerprint, validation_roles
 
     frame = dataset['frame'].copy()
     policy = PU_COVERAGE_SPLIT_POLICY

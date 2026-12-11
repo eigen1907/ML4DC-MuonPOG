@@ -12,11 +12,12 @@ import numpy as np
 import pandas as pd
 import torch
 
-from scripts.data.dials import apply_quality_splits, fingerprint, load_dataset, select_mes
-from scripts.data.grouping import grouping_scope, replay_grouping
-from scripts.models.config import EXPERIMENTS, OUT, output_scope
-from scripts.models.core import THRESHOLD_QUANTILE, load_checkpoint, score_terms, restore_model, threshold_for
-from scripts.models.preprocessing import model_features, standardized_inputs
+from src.dataset.build import load_dataset_for_checkpoint
+from src.dataset.dials import fingerprint, select_mes
+from src.dataset.grouping import grouping_scope
+from src.config import EXPERIMENTS, PREDICT_OUT, output_scope
+from src.models.core import THRESHOLD_QUANTILE, load_checkpoint, score_terms, restore_model, threshold_for
+from src.models.preprocessing import model_features, standardized_inputs
 
 
 def evaluation(scores):
@@ -62,7 +63,7 @@ def predict_weights(spec, saved, features, mask, *, model=None):
 
 def decode_predictions(predicted, basis, executor):
     """Decode the predicted mixtures on four independent row chunks."""
-    from scripts.models.free_gaussian import decode_free
+    from src.prefit.free_gaussian import decode_free
 
     bounds = np.linspace(0, len(predicted), 5, dtype=int)
     slices = [slice(first, last) for first, last in zip(bounds[:-1], bounds[1:]) if last > first]
@@ -89,36 +90,10 @@ def predict_terms(spec, saved, dataset, *, return_diagnostics=False, indices=Non
     n_mes = len(dataset['me_names'])
     terms = np.full((len(inputs), n_mes), np.nan)
     gaussian_model = spec.KIND == 'gmm'
-    loss = saved['settings'].get('loss')
-    count_model = gaussian_model and loss == 'input_histogram_deviance'
-    normalization = saved['settings'].get('loss_normalization')
-    weighted_count = count_model and normalization == 'me_bin'
-    me_count = count_model and normalization == 'me'
-    normalized_count = weighted_count or me_count
-    mse_model = gaussian_model and loss == 'input_histogram_mse'
-    if gaussian_model:
-        expected_mode = 'deviance_max' if count_model else 'loss_norm_max'
-        if weighted_count:
-            expected_mode = 'norm_deviance_max'
-        if me_count:
-            expected_mode = 'norm_me_deviance_max'
-        if not (count_model or mse_model) or saved.get('score_mode') != expected_mode:
-            raise ValueError('GMM loss and score definitions must match the checkpoint')
-        if mse_model or weighted_count:
-            if (mse_model and saved['settings'].get('loss_normalization') != 'bin') or len(saved.get('loss_scales', ())) != n_mes:
-                raise ValueError('Normalized scoring requires saved Good-Train bin scales')
-            for scale, axis in zip(saved['loss_scales'], saved['axes']):
-                scale = np.asarray(scale)
-                if (scale.shape != (len(axis['edges'])-1,)
-                        or not np.isfinite(scale).all() or (scale <= 0).any()):
-                    raise ValueError('Expected positive finite native-bin loss scales')
-        if normalized_count:
-            scales = np.asarray(saved.get('me_loss_scales'), dtype=float)
-            if scales.shape != (n_mes,) or not np.isfinite(scales).all() or (scales <= 0).any():
-                raise ValueError('Weighted deviance needs a positive fixed scale for each ME')
-    diagnostic_keys = (('pearson', 'p_deviance', 'p_pearson', 'expected_low_fraction', 'native_count')
-                       + (('raw_term',) if normalized_count else ())
-                       if count_model else ('raw_term',) if mse_model else ())
+    if gaussian_model and (saved['settings'].get('loss') != 'input_histogram_deviance'
+                           or saved.get('score_mode') != 'deviance_max'):
+        raise ValueError('Expected raw count-deviance GMM checkpoint (deviance_max)')
+    diagnostic_keys = ('pearson', 'p_deviance', 'p_pearson', 'expected_low_fraction', 'native_count') if gaussian_model else ()
     diagnostics = ({key: np.full_like(terms, np.nan) for key in diagnostic_keys}
                    if return_diagnostics else {})
     rows = np.flatnonzero(mask.any(1))
@@ -141,39 +116,21 @@ def predict_terms(spec, saved, dataset, *, return_diagnostics=False, indices=Non
             if wanted is not None and not wanted[selected].any():
                 continue
             if spec.KIND == 'gmm':
-                from scripts.models.histogram_statistics import count_statistics, deviance
+                from src.prefit.histogram_statistics import count_statistics, deviance
 
                 parameters = predict_weights(spec, saved, features[selected], mask[selected], model=model)
                 probabilities = decode_predictions(parameters, saved['basis'], executor)
                 for me, probability in enumerate(probabilities):
                     counts = dataset['histograms'][me][selected]
                     observed = counts.sum(1) > 0
-                    if mse_model:
-                        from scripts.models.loss_normalization import histogram_error
-
-                        target = np.divide(counts, counts.sum(1, keepdims=True),
-                                           out=np.zeros_like(counts, dtype=float), where=observed[:, None])
-                        delta = target-probability.astype(float)
-                        terms[selected, me] = np.where(observed,
-                            histogram_error(delta, saved['loss_scales'][me]), np.nan)
-                        if diagnostics:
-                            diagnostics['raw_term'][selected, me] = np.where(observed,
-                                histogram_error(delta), np.nan)
+                    if diagnostics:
+                        statistics = count_statistics(counts, probability)
+                        for key, values in diagnostics.items():
+                            values[selected, me] = statistics[key]
+                        value = statistics['deviance']
                     else:
-                        if diagnostics:
-                            statistics = count_statistics(counts, probability)
-                            for key, values in diagnostics.items():
-                                values[selected, me] = statistics['deviance' if key == 'raw_term' else key]
-                        if weighted_count:
-                            from scripts.models.histogram_statistics import weighted_deviance
-
-                            value = weighted_deviance(counts, probability,
-                                saved['loss_scales'][me], saved['me_loss_scales'][me])
-                        else:
-                            value = statistics['deviance'] if diagnostics else deviance(counts, probability)
-                            if me_count:
-                                value = value/saved['me_loss_scales'][me]
-                        terms[selected, me] = np.where(observed, value, np.nan)
+                        value = deviance(counts, probability)
+                    terms[selected, me] = np.where(observed, value, np.nan)
             else:
                 predicted = model(inputs[selected]).numpy()
                 errors = (predicted - inputs[selected].numpy()) ** 2
@@ -195,18 +152,13 @@ def predict(checkpoint, data, output=None, *, years=None, prompt_reco=False, reu
     spec, saved, checkpoint = load_checkpoint(checkpoint)
     cut = threshold_for(checkpoint, saved, spec)
     relative = output_scope(grouping_scope(saved.get('ls_grouping')), campaign=saved['campaign']) / spec.NAME
-    output = Path(output) if output is not None else OUT/'predict'/relative
+    output = Path(output) if output is not None else PREDICT_OUT/relative
     existing = any((output/name).exists() for name in ('scores.parquet', 'metrics.json'))
     if existing and not reuse:
         raise FileExistsError(f'Saved predictions exist: {output}')
     if existing and not all((output/name).is_file() for name in ('scores.parquet', 'metrics.json')):
         raise ValueError(f'Incomplete prediction snapshot: {output}')
-    dataset = load_dataset(Path(data), split=False, years=years, prompt_reco=prompt_reco, campaign=saved['campaign'])
-    dataset = apply_quality_splits(dataset, saved['run_split'], policy=saved['split_policy'], campaign=saved['campaign'])
-    if saved.get('campaign'):
-        dataset['campaign'] = saved['campaign']
-    if saved.get('ls_grouping'):
-        dataset = replay_grouping(dataset, saved['ls_grouping'])
+    dataset = load_dataset_for_checkpoint(saved, data=data, years=years, prompt_reco=prompt_reco)
     dataset = select_mes(dataset, saved['me_names'])
     identity = dict(checkpoint_sha256=hashlib.sha256(checkpoint.read_bytes()).hexdigest(),
                     data_fingerprint=fingerprint(dataset), prompt_reco=prompt_reco,
@@ -267,27 +219,13 @@ def predict(checkpoint, data, output=None, *, years=None, prompt_reco=False, reu
                    evaluation=evaluation(scores), **identity)
     if saved.get('campaign'):
         metrics.update(campaign=saved['campaign'], complexity_selection=saved['complexity_selection'])
-    if spec.KIND == 'gmm' and saved['settings']['loss'] == 'input_histogram_deviance':
-        normalization = saved['settings'].get('loss_normalization')
-        weighted_count = normalization in ('me', 'me_bin')
-        normalization_label = 'ME/bin-weighted' if normalization == 'me_bin' else 'ME-normalized'
-        aggregation = 'Mean' if saved.get('score_mode') == 'norm_deviance_mean' else 'Maximum'
+    if spec.KIND == 'gmm':
         metrics['count_statistics'] = dict(
             target='Raw native-bin ME counts; expected counts = native_count * Predict probability',
-            score=f'{aggregation} {normalization_label} Input–Predict deviance' if weighted_count else 'Maximum ME total Input–Predict deviance',
-            pvalue='RAW deviance/Pearson diagnostic chi-square survival probability with native_bins - 1 degrees of freedom; never the weighted score',
+            score='Maximum ME total Input–Predict deviance',
+            pvalue='RAW deviance/Pearson diagnostic chi-square survival probability with native_bins - 1 degrees of freedom',
             limitation='Not calibrated detector-quality probabilities; sparse counts, model error and inter-ME correlations require validation',
             expected_low_fraction='Fraction of native bins with expected count below 5')
-        if weighted_count:
-            metrics['count_statistics']['raw_deviance'] = 'raw_term_m stores the unweighted current-model deviance for each ME'
-            metrics.update(loss_normalization=saved['loss_normalization'],
-                           normalization_quantile=saved.get('normalization_quantile'),
-                           me_loss_scales=np.asarray(saved['me_loss_scales']).tolist())
-        if 'score_source' in saved:
-            metrics['score_source'] = saved['score_source']
-    elif spec.KIND == 'gmm':
-        metrics.update(loss_normalization=saved['loss_normalization'],
-                       normalization_quantile=saved.get('normalization_quantile'))
     (output/'metrics.json').write_text(json.dumps(metrics, indent=2)+'\n')
     unit = 'LS groups' if dataset.get('ls_grouping') else 'LS'
     print(f'Saved {len(scores):,} {unit} to {output}; fixed threshold = {cut:.6g}', flush=True)

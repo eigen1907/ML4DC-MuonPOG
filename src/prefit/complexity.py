@@ -8,11 +8,11 @@ from time import perf_counter
 import numpy as np
 import pandas as pd
 
-from scripts.models.config import IDS, PU_COVERAGE_SPLIT_POLICY, SEED
-from scripts.models.free_gaussian import MAX_COMPONENT_ELEMENTS, decode_free, prefit_free
-from scripts.models.gaussian import fit_reference
-from scripts.models.histogram_statistics import deviance
-from scripts.models.model_03_ae_gmm_deviance import SETTINGS
+from src.config import IDS, PU_COVERAGE_SPLIT_POLICY, SEED
+from src.prefit.free_gaussian import MAX_COMPONENT_ELEMENTS, decode_free, prefit_free
+from src.prefit.gaussian import fit_reference
+from src.prefit.histogram_statistics import deviance
+from src.models.model_02_ae_gmm import SETTINGS
 
 
 ROLES = ('complexity_fit', 'complexity_evaluate')
@@ -91,8 +91,8 @@ def sample_selection_rows(frame, role, limit=512, seed=SEED, *, allow_partial_ru
         rows.extend(group.index[int(rng.integers(low, high))]
                     for low, high in zip(edges[:-1], edges[1:]))
     if allow_partial_runs:
-        from scripts.data.dials import PU_EDGES
-        from scripts.data.grouping import recorded_pileup
+        from src.dataset.dials import PU_EDGES
+        from src.dataset.grouping import recorded_pileup
 
         pileup = recorded_pileup(selected) if pileup is None else pileup.reindex(selected.index)
         if not np.isfinite(pileup).all() or (pileup < 0).any():
@@ -146,7 +146,7 @@ def plot_selection(summary, destination):
     """Overlay all ME curves; stars show the selected complexity."""
     import matplotlib.pyplot as plt
     import mplhep as hep
-    from scripts.plotting.scores import ME_LABELS, save
+    from src.plotting.scores import ME_LABELS, save
 
     plt.style.use(hep.style.CMS)
     destination = Path(destination)
@@ -209,7 +209,7 @@ def select_components(dataset, output, plot_output, *, max_observations=512,
     frame = dataset['frame']
     if dataset.get('split_policy') != PU_COVERAGE_SPLIT_POLICY:
         raise ValueError('Complexity selection requires the PU-balanced run policy')
-    from scripts.data.grouping import recorded_pileup
+    from src.dataset.grouping import recorded_pileup
 
     pileup = recorded_pileup(frame.loc[frame.split.isin(ROLES)])
     rows = {role: sample_selection_rows(frame, role, max_observations, seed,

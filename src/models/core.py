@@ -7,7 +7,7 @@ import numpy as np
 import pandas as pd
 import torch
 
-from scripts.models.config import EXPERIMENTS
+from src.config import EXPERIMENTS
 
 NORMALIZATION_QUANTILE = .975
 THRESHOLD_QUANTILE = .95
@@ -17,7 +17,7 @@ def model_spec(name):
     name = name.removeprefix('model_')
     if name not in EXPERIMENTS:
         raise ValueError(f'Unknown model: {name}')
-    return importlib.import_module(f'scripts.models.model_{name}')
+    return importlib.import_module(f'src.models.model_{name}')
 
 
 def load_checkpoint(path):
@@ -26,9 +26,8 @@ def load_checkpoint(path):
         path = path / 'model.pt'
     saved = torch.load(path, map_location='cpu', weights_only=False)
     spec = model_spec(saved['experiment'])
-    if spec.KIND == 'gmm' and (saved['settings'].get('loss') != spec.SETTINGS['loss']
-                              or saved['settings'].get('loss_normalization') != spec.SETTINGS.get('loss_normalization')):
-        raise ValueError('This GMM checkpoint uses the previous loss/score; keep its archived code and results')
+    if spec.KIND == 'gmm' and saved['settings'].get('loss') != spec.SETTINGS['loss']:
+        raise ValueError('This GMM checkpoint uses a different loss/score')
     return spec, saved, path
 
 
@@ -70,14 +69,8 @@ def score_terms(terms, saved):
     mode = saved.get('score_mode')
     if mode == 'mean':
         return mean_score(terms)
-    if mode not in ('deviance_max', 'loss_norm_max', 'norm_deviance_max', 'norm_deviance_mean', 'norm_me_deviance_max') or not np.all(np.asarray(saved['me_scales']) == 1):
-        raise ValueError('GMM scoring uses its loss errors without another ME normalization')
-    if mode == 'norm_deviance_mean':
-        terms = np.asarray(terms, dtype=float)
-        if (terms.ndim != 2 or np.asarray(saved['me_scales']).shape != (terms.shape[1],)
-                or (terms[np.isfinite(terms)] < 0).any()):
-            raise ValueError('Expected LS-by-ME nonnegative errors and one unit scale per ME')
-        return mean_score(terms)
+    if mode != 'deviance_max' or not np.all(np.asarray(saved['me_scales']) == 1):
+        raise ValueError('GMM scoring uses raw deviance_max with unit ME scales')
     return normalized_max(terms, saved['me_scales'])
 
 

@@ -14,7 +14,10 @@ from torch import nn
 from torch.nn import functional as F
 
 
-NAME = '05_flow_matching'
+from src.config import FLOW_MATCHING
+
+
+NAME = FLOW_MATCHING
 SETTINGS = dict(hidden=(256, 256), epochs=200, lr=.001, weight_decay=1e-5,
                 patience=15, batch_size=512, likelihood_steps=32,
                 likelihood_method='midpoint', likelihood_batch_size=256)

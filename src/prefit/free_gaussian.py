@@ -117,7 +117,7 @@ def prefit_free(histograms, basis, settings, initial_weights=None):
     move throughout their valid range. The finite iteration budget is recorded;
     it must not be confused with proof that every LS reached convergence.
     """
-    from scripts.models.shared_gaussian import fit_weights
+    from src.prefit.shared_gaussian import fit_weights
 
     if not histograms or len(histograms) != len(basis):
         raise ValueError('Expected one histogram array and reference per ME')
