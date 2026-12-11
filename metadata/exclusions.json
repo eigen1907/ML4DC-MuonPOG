@@ -1,0 +1,28 @@
+{
+  "description": "Intentional non-standard operating-period exclusions derived strictly from official CERN CAF JSON masks and CMS OMS run metadata.",
+  "eras": [
+    {
+      "era": "2026C",
+      "reason": "Special low-PU / low-E era (excluded per Muon POG feedback)"
+    }
+  ],
+  "oms_run_rules": {
+    "enabled": true,
+    "exclude_l1_hlt_modes": [
+      "high_pu"
+    ],
+    "reason": "Exclude special high-PU runs flagged by official OMS l1_hlt_mode='high_pu' (2025G: 397954, 397962; 2026C: 403244, 403256)"
+  },
+  "lumi_masks": {
+    "enabled": true,
+    "files": [
+      "metadata/json/special/2024_lowPU.json",
+      "metadata/json/special/2025_lowPU.json",
+      "metadata/json/special/2026_lowPU.json",
+      "metadata/json/special/2026_refToRef_PU7.json",
+      "metadata/json/special/2026_lowE.json"
+    ],
+    "note": "Runs absent from nominal annual Muon JSON are excluded whole-run; runs present in nominal Muon JSON (e.g., 386642 [LS 645-652]) exclude only the listed LS intervals."
+  },
+  "runs": []
+}

@@ -1,0 +1,22 @@
+{
+  "2024_lowPU.json": {
+    "url": "https://cms-service-dqmdc.web.cern.ch/CAF/certification/Collisions24/LowPU.json",
+    "sha256": "13711c4b63ea51214cb00cb6dbb6ebab1e2fae7806d2642c190d46e9331c6734"
+  },
+  "2025_lowPU.json": {
+    "url": "https://cms-service-dqmdc.web.cern.ch/CAF/certification/Collisions25/2025_lowPU_updated.json",
+    "sha256": "a804e5c51991af2b109fdadca70aea27cfa715f6e8849340f53f2eb362d824f1"
+  },
+  "2026_lowE.json": {
+    "url": "https://cms-service-dqmdc.web.cern.ch/CAF/certification/Collisions26/Cert_Collisions2026_lowE.json",
+    "sha256": "a317da4911150b9ca2c5f1953004922cee7361cc2894faf29583f89fd0cf114b"
+  },
+  "2026_lowPU.json": {
+    "url": "https://cms-service-dqmdc.web.cern.ch/CAF/certification/Collisions26/Cert_Collisions2026_lowPU.json",
+    "sha256": "c02363ac75e1a56c8b5477b989b8b7779bb5795674f49df4669143388ed4e8f2"
+  },
+  "2026_refToRef_PU7.json": {
+    "url": "https://cms-service-dqmdc.web.cern.ch/CAF/certification/Collisions26/Cert_Collisions2026_RefToRef_PU7_nomE13p6TeV.json",
+    "sha256": "12832e4ff8fd4c416dc19d27ec27b9d36a4ff68acbb54413f6604c305e520721"
+  }
+}

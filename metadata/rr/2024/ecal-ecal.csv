@@ -1,0 +1,853 @@
+run_number,start,end,status,comment
+378981,1,1121,GOOD,ok ZeroBias HLT and EGamma
+378985,1,869,GOOD,
+378993,1,208,GOOD,
+378994,1,34,GOOD,
+378995,1,33,GOOD,
+378996,1,31,GOOD,
+378997,1,31,GOOD,
+378998,1,31,GOOD,
+378999,1,32,GOOD,
+379000,1,32,GOOD,
+379001,1,31,GOOD,
+379002,1,7,GOOD,
+379003,1,34,GOOD,
+379004,1,33,GOOD,
+379005,1,31,GOOD,
+379006,1,27,GOOD,
+379007,1,29,GOOD,
+379008,1,32,GOOD,
+379009,1,31,GOOD,
+379010,1,27,GOOD,
+379011,1,411,GOOD,
+379012,1,479,GOOD,
+379028,1,605,GOOD,
+379029,1,77,BAD,"DT had a LV issue at that time, reported in elogs below
+ http://cmsonline.cern.ch/cms-elog/1209070
+http://cmsonline.cern.ch/cms-elog/1209057
+ the run is 48.73% downtime due to DT
+
+The patterns are consistent with some external source (nor clear if related to DT as it covers the barrel not endcaps, maybe LV cables run close to our LV/HV cables when CMS is closed. Not sure) inducing noise in one-half of EE+ - which then causes excess noise in the TPs and supercluster distributions. 
+
+EGamma will be more affected by this sort of noise, which explains the difference wrt ZeroBias dataset.
+zeroBias dataset is quite clean https://tinyurl.com/232vq92v
+while EGamma shows differences https://tinyurl.com/2avlv65w
+
+To be conservative, ECAL is changing the run as BAD since EGamma marked the run as BAD, and in any case 1/2 of the run has DT with a bad DCS status bit."
+379030,1,18,GOOD,
+379031,1,317,GOOD,
+379058,1,881,GOOD,
+379075,1,448,GOOD,all ok ZeroBias HLT EGamma
+379154,1,1086,GOOD,"all OK in ZeroBias https://tinyurl.com/22q7yrx9
+also in ocuppancy plots https://tinyurl.com/255tbstt
+EGamma https://tinyurl.com/27rjay62
+HLT https://tinyurl.com/28cdo3ko"
+379238,1,310,GOOD,
+379243,1,365,GOOD,
+379252,1,681,GOOD,
+379253,1,128,GOOD,
+379315,1,321,GOOD,
+379316,1,253,GOOD,
+379317,1,13,GOOD,
+379318,1,111,GOOD,
+379337,1,227,GOOD,
+379338,1,207,GOOD,
+379349,1,359,GOOD,
+379350,1,239,GOOD,
+379355,1,77,GOOD,
+379356,1,637,GOOD,
+379357,1,101,GOOD,
+379367,1,993,GOOD,
+379380,1,36,GOOD,
+379382,1,196,GOOD,
+379385,1,316,GOOD,
+379387,1,32,GOOD,
+379388,1,31,GOOD,
+379389,1,22,GOOD,
+379390,1,246,GOOD,
+379391,1,840,GOOD,
+379415,1,66,GOOD,
+379416,1,243,GOOD,
+379420,1,572,GOOD,"all OK ZeroBias https://tinyurl.com/24x6qtat
+Occupancy plots https://tinyurl.com/29nscdb8
+EGamma https://tinyurl.com/27q2zp6k
+HLT https://tinyurl.com/2dzwd83h
+
+run 379415 LS 66 lower stats. First collision run of fill 9517 https://cmsoms.cern.ch/cms/fills/report?cms_fill=9517"
+379425,1,250,GOOD,
+379433,1,86,GOOD,
+379442,1,324,GOOD,
+379454,1,552,GOOD,
+379456,1,1227,GOOD,
+379470,1,826,GOOD,"ZeroBias ok https://tinyurl.com/27msfnub
+Occupancy https://tinyurl.com/2ydko4rf
+EGamma https://tinyurl.com/26ozaxwe
+HLT https://tinyurl.com/28llzkmq"
+379530,1,656,GOOD,all ok ZeroBias https://tinyurl.com/24tu3evp
+379613,1,172,GOOD,
+379614,1,8,GOOD,
+379615,1,12,GOOD,
+379616,1,10,GOOD,only 1 LS available in DQM. Very low stats.
+379617,1,670,GOOD,
+379618,1,371,GOOD,
+379619,1,97,GOOD,
+379660,1,1574,GOOD,"acc PFG report: EB+16, FED 643, one token ring lost and 8 channels have been automasked by the system. Data quality is not affected . See elog for details http://cmsonline.cern.ch/cms-elog/1211262"
+379661,1,1027,GOOD,EB+16 in 379661 (see explanation in 379660) 
+379729,1,1641,GOOD,
+379765,1,1747,GOOD,
+379766,1,16,GOOD,
+379774,1,305,GOOD,
+379866,1,1404,GOOD,"ZeroBias ECAL and ES OK https://tinyurl.com/25ldfjo7 & https://tinyurl.com/26dsesfx
+EB+16 in 379661 (see explanation in 379660)
+"
+379984,1,1001,GOOD,
+380001,1,767,GOOD,
+380005,1,1113,GOOD,
+380006,1,6,GOOD,
+380007,1,167,GOOD,
+380029,1,125,GOOD,
+380030,1,389,GOOD,
+380031,1,14,GOOD,
+380032,1,175,GOOD,
+380033,1,94,GOOD,
+380043,1,1082,GOOD,
+380049,1,913,GOOD," In run 380049 as reported error in DCS regarding EB-03 (FED 612) HV. DCS for EB- is in stand by for LS 155 - 233. see elog http://cmsonline.cern.ch/cms-elog/1212196 
+channels were masked by ETT and HV off by experts.
+all OK acc the files in DQM (nothing reported by EGamma or JetMET)
+HLT Physics https://tinyurl.com/27xef4pn
+ZeroBias https://tinyurl.com/25luck4s
+EGamma https://tinyurl.com/2basbns9"
+380050,1,9,GOOD,
+380051,1,747,GOOD,
+380052,1,32,GOOD,
+380053,1,148,GOOD,
+380056,1,199,GOOD,
+380066,1,630,GOOD,
+380074,1,1393,GOOD,
+380115,1,1855,GOOD,"EGamma OK https://tinyurl.com/22er3mso
+ZeroBias OK https://tinyurl.com/2xltptd3
+HLTPhysics OK https://tinyurl.com/28qwewzm
+EB-03 HV channel masked since run 380049"
+380126,1,1000,GOOD,
+380127,1,545,GOOD,
+380128,1,404,GOOD,
+380129,1,92,GOOD,"EB-03 known and masked http://cmsonline.cern.ch/cms-elog/1212196
+Data quality ok"
+380194,1,14,GOOD,
+380195,1,177,GOOD,
+380196,1,12,GOOD,
+380197,1,390,GOOD,
+380235,1,295,GOOD,
+380236,1,85,GOOD,
+380237,1,47,GOOD,
+380238,1,59,GOOD,
+380306,1,282,GOOD,
+380307,1,29,GOOD,
+380308,1,44,GOOD,
+380309,1,356,GOOD,
+380310,1,1434,GOOD,
+380346,1,625,GOOD,
+380348,1,355,GOOD,
+380349,1,731,GOOD,
+380360,1,2011,GOOD,
+380377,1,482,GOOD,
+380384,1,810,GOOD,
+380385,1,1303,GOOD,
+380399,1,561,GOOD,
+380400,1,79,GOOD,
+380401,1,19,GOOD,
+380403,1,318,GOOD,
+380444,1,343,GOOD,
+380446,1,1048,GOOD,
+380447,1,849,GOOD,
+380466,1,616,GOOD,
+380470,1,1945,GOOD,
+380481,1,907,GOOD,
+380513,1,1171,GOOD,
+380514,1,9,GOOD,
+380515,1,11,GOOD,
+380516,1,13,GOOD,
+380517,1,81,GOOD,
+380531,1,1067,GOOD,
+380532,1,19,GOOD,
+380533,1,8,GOOD,
+380534,1,780,GOOD,ZERO Bias https://tinyurl.com/2coa3rby red region due to few events with link errors in EB+10. No data quality affected.
+380535,1,26,GOOD,
+380537,1,72,GOOD,
+380538,1,185,GOOD,
+380564,1,795,GOOD,
+380565,1,23,GOOD,
+380567,1,1140,GOOD,
+380623,1,431,GOOD,
+380624,1,817,GOOD,
+380625,1,15,GOOD,
+380626,1,24,GOOD,
+380627,1,858,GOOD,
+380647,1,419,GOOD,
+380648,1,150,GOOD,"although the run is marked as BAD by EGamma, it is not related with ECAL. The high eta region is less efficient due to Tracker (see report)"
+380649,1,580,GOOD,
+380878,1,17,GOOD,
+380883,1,13,GOOD,
+380933,1,798,GOOD, EB+16 FED 643 TT44 masked in EcalChannelStatus_v1_hlt since run 380898. http://cmsonline.cern.ch/cms-elog/1216018
+380945,1,253,GOOD,
+380947,1,841,GOOD,
+380956,1,34,GOOD,
+380963,1,979,GOOD,
+381012,1,46,GOOD,
+381017,1,47,GOOD,
+381022,1,657,GOOD," the run 381022 (added in Data Certification) is not listed in reports for 21/05/2024 and 22/05/2024. Report of 21th May ends in 381017 and report of 22th May starts with 381053.
+Also nothing reported in the PFG meeting about the red regions in EB+16 and EE+08 https://indico.cern.ch/event/1416882/contributions/5955936/attachments/2864549/5013320/PFG%20Report%20Week%2021.pdf
+
+ZeroBias https://tinyurl.com/27pmmsc4"
+381053,1,155,GOOD,
+381065,1,849,GOOD,"all ok from run 380947 to 381065 (check comment for 381022)
+Zero Bias https://tinyurl.com/2cy2lemg"
+381067,1,357,GOOD,
+381068,1,64,GOOD,
+381069,1,313,GOOD,
+381070,1,448,GOOD,
+381075,1,537,GOOD,"ZeroBias https://tinyurl.com/2d9dpefv
+all Ok from run 381067 to run 381075"
+381076,1,17,GOOD,
+381078,1,343,GOOD,
+381079,1,406,GOOD,
+381080,1,393,GOOD,
+381113,1,337,GOOD,"L1T LS 306-332: L1T is ok. High L1T deadtime likely due to ES FED. 
+not showing any  visible problem in ES in DQM ZeroBias https://tinyurl.com/23q9we4w
+only JetMET reported Small discrepancies in METSig https://tinyurl.com/24os4frz
+EGamma is GOOD "
+381114,1,467,GOOD,zero bias ok https://tinyurl.com/2aqr6rj5
+381115,1,1341,GOOD,
+381147,1,231,GOOD,
+381148,1,292,GOOD,
+381149,1,140,GOOD,
+381150,1,51,GOOD,ZeroBias all ok https://tinyurl.com/26f99du6
+381151,1,860,GOOD,"Masked 8 TT (200 channels) since run 381151.
+Token Ring 6 recovered since run 381160. elog http://cmsonline.cern.ch/cms-elog/1217174
+ZeroBias https://tinyurl.com/27ulmk7d
+ running degraded a couple of times during run 381151  http://cmsonline.cern.ch/cms-elog/1217096
+"
+381152,1,223,GOOD,
+381164,1,1233,GOOD,
+381189,1,37,GOOD,
+381190,1,1105,GOOD,
+381191,1,1137,GOOD,
+381199,1,228,GOOD,
+381212,1,430,GOOD,"ZeroBias OK https://tinyurl.com/25639zql (EB+16 red region known from previous campaigns)
+EGamma OK https://tinyurl.com/2bwcryra
+HLT Physics OK https://tinyurl.com/23jqqc2x"
+381277,1,14,GOOD,
+381286,1,769,GOOD,
+381290,1,22,GOOD,
+381291,1,36,GOOD,
+381292,1,41,GOOD,
+381294,1,29,GOOD,
+381298,1,58,GOOD,
+381304,1,56,GOOD,
+381309,1,506,GOOD,
+381338,1,36,GOOD,
+381341,1,73,GOOD,
+381358,1,58,GOOD,
+381364,1,464,GOOD,
+381365,1,624,GOOD,"ZeroBias ok https://tinyurl.com/24fq8s6y
+EGamma Ok https://tinyurl.com/296egsd2
+HLT Physics OK https://tinyurl.com/2yknt9hl"
+381371,1,247,GOOD,
+381379,1,878,GOOD,
+381380,1,1389,GOOD,
+381384,1,3545,GOOD,
+381417,1,1836,GOOD,"ZeroBias OK https://tinyurl.com/2brs5lee
+EGamma Ok https://tinyurl.com/26husjkw
+HLTPhysics OK https://tinyurl.com/234z4onc"
+381443,1,1645,GOOD,"EGamma OK https://tinyurl.com/2k4ezmwa  
+run 381443 ECAL running degraded but channels masked in DB see elog http://cmsonline.cern.ch/cms-elog/1218526 
+ZeroBias Ok https://tinyurl.com/2fveesms
+HLT Physics OK https://tinyurl.com/2jpsyg4r"
+381458,1,71,GOOD,
+381465,1,29,GOOD,
+381477,1,341,GOOD,
+381478,1,15,GOOD,very low stats
+381479,1,440,GOOD,
+381480,1,1331,GOOD,
+381484,1,1377,GOOD,
+381499,1,236,GOOD,"ZeroBias OK https://tinyurl.com/23vyhgh3
+EGamma Ok https://tinyurl.com/2ydv3ooo
+HLTPhysics OK https://tinyurl.com/2crgfq4k"
+381500,1,136,GOOD,
+381515,1,554,GOOD,
+381516,1,1696,GOOD,
+381543,1,551,GOOD,
+381544,1,2276,GOOD,"ZeroBias Ok https://tinyurl.com/24rfuc7p
+EGamma Ok https://tinyurl.com/2cabryrw
+HLTPhysics Ok https://tinyurl.com/2532ozkg"
+381594,1,1036,GOOD,"ZeroBias OK https://tinyurl.com/29z5uo6s
+EGamma Ok https://tinyurl.com/26aq8qby
+HLTPhysics Ok https://tinyurl.com/24xov4oy"
+382209,1,149,GOOD,
+382213,1,738,GOOD,
+382229,1,333,GOOD,
+382250,1,943,GOOD,
+382251,1,397,GOOD,
+382255,1,137,GOOD,
+382256,1,114,GOOD,
+382257,1,78,GOOD,
+382258,1,1161,GOOD,
+382259,1,14,GOOD,
+382260,1,25,GOOD,
+382261,1,14,GOOD,
+382262,1,297,GOOD,
+382298,1,200,GOOD,
+382299,1,817,GOOD,"EGamma OK https://tinyurl.com/2pay2fnc
+ZeroBias OK https://tinyurl.com/2qtdegqs
+HLTPhysics OK https://tinyurl.com/2nfb5kew"
+382300,1,1211,GOOD,
+382313,1,420,GOOD,
+382314,1,306,GOOD,
+382328,1,131,GOOD,
+382329,1,177,GOOD,"ZeroBias OK https://tinyurl.com/2qv6meot
+EGamma OK https://tinyurl.com/2jhpmzkv
+HLTPhysics OK https://tinyurl.com/2o89gmer"
+382343,1,2253,GOOD,
+382344,1,387,GOOD,
+382504,1,420,GOOD,
+382568,1,462,GOOD,
+382580,1,1806,GOOD,
+382594,1,1434,GOOD,
+382595,1,932,GOOD,
+382617,1,762,GOOD,
+382626,1,460,GOOD,
+382649,1,522,GOOD,ZeroBias all OK https://tinyurl.com/2a682p6b
+382650,1,255,GOOD,
+382654,1,1683,GOOD,
+382655,1,403,GOOD,
+382656,1,425,GOOD,
+382679,1,132,GOOD,ZeroBias all OK https://tinyurl.com/2djjn4h5
+382684,1,1199,GOOD,
+382685,1,499,GOOD,
+382686,1,163,GOOD,
+382725,1,416,GOOD,
+382729,1,108,GOOD,ZeroBias all OK 382729
+382730,1,73,GOOD,
+382749,1,49,GOOD,
+382750,1,544,GOOD,
+382751,1,6,GOOD,
+382752,1,758,GOOD,ZeroBias OK https://tinyurl.com/2beyb8qt
+382769,1,1575,GOOD,
+382770,1,628,GOOD,
+382791,1,144,GOOD,
+382792,1,95,GOOD,
+382794,1,23,GOOD,ZeroBias all OK https://tinyurl.com/2847lnar
+382795,1,510,GOOD,
+382799,1,661,GOOD,
+382810,1,119,GOOD,
+382811,1,421,GOOD,
+382830,1,135,GOOD,ZeroBias Ok https://tinyurl.com/2yukzjeu
+382834,1,861,GOOD,
+382856,1,481,GOOD,
+382878,1,909,GOOD,"EB-08 few events with header error https://tinyurl.com/29clnqnz
+data quality not affected"
+382913,1,2399,GOOD,"ZeroBias missing in 382913
+other runs OK https://tinyurl.com/2252y5un"
+382921,1,1313,GOOD,
+382922,1,93,GOOD,
+382923,1,14,GOOD,
+382924,1,274,GOOD,
+382937,1,532,GOOD,"end of the run with DAQ RUNCONTROL ECAL 00:07:43 
+no Lumi Lost "
+382960,1,627,GOOD,
+383028,1,144,GOOD,"ZeroBias OK https://tinyurl.com/2afqrwac
+EGamma OK https://tinyurl.com/2xulg2dz
+HLTPhysics OK https://tinyurl.com/2ydm7kfm
+
+ECAL DAQ Run Control downtime 00:04:26 lost lumi 0.490 nb-1"
+383033,1,34,GOOD,
+383034,1,677,GOOD,
+383035,1,8,GOOD,
+383036,1,109,GOOD,
+383134,1,202,GOOD,
+383148,1,599,GOOD,"ZeroBias OK https://tinyurl.com/22e23348
+in OMS last 4:28 min of the run, DAQ ECAL Run Control downtime. No lost lumi acc OMS."
+383153,1,233,GOOD,
+383154,1,25,GOOD,
+383155,1,1891,GOOD,
+383162,1,1586,GOOD,
+383163,1,628,GOOD,ZeroBias OK https://tinyurl.com/277bmbqg
+383173,1,996,GOOD,
+383174,1,1033,GOOD,
+383175,1,197,GOOD,
+383247,1,167,GOOD,
+383254,1,1265,GOOD,"EGamma OK https://tinyurl.com/26u2qnqj
+ZeroBias OK https://tinyurl.com/2cxrsekv
+
+02:09 min downtime end of run 383254 Run blocked by out-of-sync data from FED(s) ECAL/EB-/613 lost lumi 2497.314 nb-1"
+383255,1,958,GOOD,
+383275,1,216,GOOD,
+383276,1,305,GOOD,
+383277,1,706,GOOD,"downtime end of run 09:52min ECAL subsystem run control error
+Data Quality looks ok "
+383323,1,1315,GOOD,"Zero Bias OK https://tinyurl.com/2azwsnxl
+EGamma OK https://tinyurl.com/2adtsrst"
+383324,1,40,GOOD,
+383325,1,6,GOOD,very low stats
+383326,1,526,GOOD,
+383327,1,68,EXCLUDED,"Downtime created by the need to re-include ECAL following the erroneous (human error) exclusion at 03:34:49, and the subsequent system re-config."
+383328,1,34,GOOD,
+383331,1,122,GOOD,
+383332,1,13,GOOD,
+383363,1,774,GOOD,
+383364,1,12,GOOD,
+383365,1,62,GOOD,
+383366,1,35,GOOD,"ZeroBias OK https://tinyurl.com/265v3cxb
+EGamma OK https://tinyurl.com/26nklvkb"
+383367,1,262,GOOD,
+383368,1,1078,GOOD,
+383377,1,361,GOOD,
+383417,1,817,GOOD,"end of run ECAL subsystem downtime caused by a configuration problem : 1 red and 1 green recycles  02:56 min
+Data quality looks OK"
+383418,1,955,GOOD,"Zero Bias OK https://tinyurl.com/2c545frw
+EGamma OK https://tinyurl.com/2yn7uy8u
+
+"
+383447,1,508,GOOD,
+383448,1,468,GOOD,"ZeroBias OK https://tinyurl.com/22unfm26
+EGamma OK https://tinyurl.com/2b7ovxn4"
+383449,1,1288,GOOD,
+383467,1,215,GOOD,
+383468,1,2186,GOOD,
+383485,1,113,GOOD,"ZeroBias alk OK https://tinyurl.com/2c26actt
+EGamma all OK https://tinyurl.com/24s3e4rk
+HLTPhysics all OK https://tinyurl.com/24gso6h5"
+383486,1,131,GOOD,
+383487,1,2136,GOOD,
+383496,1,216,GOOD,
+383512,1,1843,GOOD,
+383513,1,56,GOOD,
+383514,1,217,GOOD,"ZeroBias OK https://tinyurl.com/2alb32xl
+EGamma OK https://tinyurl.com/22d9ytfv
+HLTPhysics OK https://tinyurl.com/23lbhy2d"
+383536,1,200,GOOD,
+383537,1,81,GOOD,
+383538,1,11,GOOD,
+383539,1,9,GOOD,
+383540,1,7,GOOD,
+383541,1,368,GOOD,
+383628,1,28,GOOD,
+383629,1,196,GOOD,
+383630,1,311,GOOD,
+383631,1,1715,GOOD,
+383647,1,151,GOOD,
+383648,1,236,GOOD,
+383649,1,347,GOOD,
+383650,1,66,GOOD,
+383661,1,149,GOOD,
+383662,1,199,GOOD,
+383669,1,673,GOOD,
+383687,1,522,GOOD,
+383692,1,895,GOOD,
+383693,1,177,GOOD,
+383694,1,39,GOOD,
+383695,1,774,GOOD,
+383712,1,1665,GOOD,
+383723,1,98,GOOD,
+383724,1,234,GOOD,
+383740,1,720,GOOD,
+383741,1,592,GOOD,
+383742,1,44,GOOD,
+383743,1,57,GOOD,
+383756,1,1456,GOOD,
+383757,1,19,GOOD,
+383758,1,139,GOOD,
+383767,1,1619,GOOD,
+383779,1,255,GOOD,
+383811,1,79,GOOD,
+383812,1,347,GOOD,
+383813,1,121,GOOD,
+383814,1,1267,GOOD,
+383830,1,160,GOOD,
+383831,1,14,GOOD,
+383832,1,414,GOOD,
+383833,1,181,GOOD,
+383834,1,516,GOOD,
+383854,1,1130,GOOD,"ZeroBias all OK https://tinyurl.com/23lv768o
+EGamma all OK https://tinyurl.com/24nx7v3x
+HLTPhysics all OK https://tinyurl.com/2ymgc6sf"
+383855,1,944,GOOD,
+383900,1,81,GOOD,
+383907,1,658,GOOD,
+383908,1,54,GOOD,
+383948,1,918,GOOD,"383948 have few desync errors in EB+09 https://tinyurl.com/2xw98mo5 data quality not affected
+SC raw energy plot with peaks at runs 383900 383908 possibly due to lower stats https://tinyurl.com/2dezouv2
+ZeroBias all OK https://tinyurl.com/263ohb52
+EGamma all OK https://tinyurl.com/2dnmr3ft
+HLTPhysics all OK https://tinyurl.com/272lya2p"
+383949,1,954,GOOD,
+383996,1,2264,GOOD,
+384014,1,479,GOOD,
+384029,1,509,GOOD,
+384030,1,13,GOOD,
+384031,1,179,GOOD,"ZeroBias all OK https://tinyurl.com/2xmafqwr
+https://tinyurl.com/26wwywgd"
+384032,1,84,GOOD,
+384033,1,22,GOOD,
+384034,1,9,GOOD,
+384035,1,356,GOOD,
+384036,1,329,GOOD,
+384052,1,2207,GOOD,"ZeroBias all OK https://tinyurl.com/2c9lp7m4
+EGamma OK https://tinyurl.com/2c2qs6tt
+"
+384069,1,1261,GOOD,
+384070,1,768,GOOD,
+384071,1,310,GOOD,
+384124,1,113,GOOD,
+384126,1,29,GOOD,ZeroBias all OK https://tinyurl.com/25tl3wnj
+384127,1,26,GOOD,
+384128,1,1630,GOOD,
+384187,1,424,GOOD,
+384188,1,1705,GOOD,
+384202,1,1798,GOOD,
+384203,1,16,GOOD,
+384204,1,239,GOOD,
+384209,1,905,GOOD,"ZeroBias all OK
+https://tinyurl.com/2yz7o3ql
+Energy RAW SC https://tinyurl.com/27drsjzk"
+384231,1,45,GOOD,
+384238,1,572,GOOD,
+384239,1,1324,GOOD,
+384239,1325,1394,BAD,"LV issue has caused a shutdown, also of the HV, of EB+04 (FED 631) that is removed from run http://cmsonline.cern.ch/cms-elog/1229442 
+EGamma reported a hole in phi in the EB barrel for both electrons and photons probably due to this issue in the next run."
+384243,1,85,BAD,"LV issue has caused a shutdown, also of the HV, of EB+04 (FED 631) that is removed from run http://cmsonline.cern.ch/cms-elog/1229442 
+EGamma reported a hole in phi in the EB barrel for both electrons and photons probably due to this issue."
+384243,86,106,GOOD,
+384244,1,204,GOOD,
+384264,1,1011,GOOD,
+384265,1,445,GOOD,
+384266,1,702,GOOD,
+384272,1,541,GOOD,
+384273,1,118,GOOD,
+384276,1,939,GOOD,
+384277,1,77,GOOD,
+384289,1,17,GOOD,
+384290,1,239,GOOD,
+384291,1,1707,GOOD,
+384318,1,100,GOOD,
+384322,1,747,GOOD,
+384323,1,467,GOOD,
+384331,1,623,GOOD,"Zero Bias OK https://tinyurl.com/22jmh46u
+https://tinyurl.com/22hsrjrc"
+384332,1,577,GOOD,
+384377,1,434,GOOD,
+384378,1,268,GOOD,
+384380,1,71,GOOD,
+384382,1,291,GOOD,
+384383,1,1667,GOOD,"EE+04 with channels masked http://cmsonline.cern.ch/cms-elog/1230311
+data quality not affected"
+384406,1,656,GOOD,"EE+04 with channels masked http://cmsonline.cern.ch/cms-elog/1230311
+data quality not affected"
+384413,1,2003,GOOD,
+384445,1,54,GOOD,
+384446,1,286,GOOD,
+384464,1,317,GOOD,
+384468,1,1988,GOOD,
+384485,1,144,GOOD,
+384486,1,43,GOOD,
+384487,1,39,GOOD,"Zero Bias OK https://tinyurl.com/26bb3jd5
+EGamma OK https://tinyurl.com/27frhez2"
+384488,1,14,GOOD,
+384489,1,34,GOOD,
+384490,1,40,GOOD,
+384491,1,39,GOOD,
+384492,1,1634,GOOD,
+384565,1,1773,GOOD,
+384579,1,584,GOOD,
+384591,1,236,GOOD,
+384592,1,12,GOOD,
+384593,1,157,GOOD,
+384610,1,472,GOOD,
+384614,1,1304,GOOD,
+384638,1,575,GOOD,
+384644,1,1092,GOOD,"ZeroBias OK https://tinyurl.com/2bqqasvx
+EGamma OK https://tinyurl.com/2bgwnlvu
+"
+384753,1,406,GOOD,
+384815,1,51,GOOD,
+384858,1,58,GOOD,
+384880,1,101,GOOD,
+384930,1,65,GOOD,
+384933,1,631,GOOD,
+384934,1,22,GOOD,
+384935,1,1349,GOOD,
+384950,1,214,GOOD,
+384951,1,985,GOOD,
+384963,1,2169,GOOD,
+384981,1,2159,GOOD,"ZeroBias OK https://tinyurl.com/22l6zw3z
+EGamma OK https://tinyurl.com/2blaao5j
+HLTPhysics OK https://tinyurl.com/29lxklys"
+385012,1,360,GOOD,
+385016,1,850,GOOD,
+385094,1,1018,GOOD,
+385100,1,76,GOOD,
+385127,1,2097,GOOD,EGamma + JETMET no errors reported by 09Sep ZeroBias OK Energy https://tinyurl.com/28c9qwhc Pi0 https://tinyurl.com/265fjngx EGamma OK https://tinyurl.com/2au7w6la HLTPhysics OK https://tinyurl.com/2bmh6qld
+385134,1,367,GOOD,
+385142,1,2001,GOOD,
+385152,1,1205,GOOD,
+385153,1,918,GOOD,
+385168,1,2148,GOOD,
+385178,1,584,GOOD,
+385194,1,1455,GOOD,"ZeroBias OK https://tinyurl.com/2aokr3kc
+EGamma OK Energy https://tinyurl.com/245xkf62 and Pi0 https://tinyurl.com/245xkf62
+HLTPhysics OK https://tinyurl.com/23d7olfy"
+385260,1,595,GOOD,
+385281,1,1432,GOOD,
+385282,1,58,GOOD,
+385284,1,164,GOOD,
+385285,1,318,GOOD,
+385286,1,1473,GOOD,"ZeroBias OK overview and energy plots https://tinyurl.com/26eq8hfu
+EGamma Ok https://tinyurl.com/29ser56r
+in OMS few seconds with partition issues not affecting data quality"
+385311,1,137,GOOD,
+385312,1,461,GOOD,
+385324,1,1897,GOOD,
+385354,1,841,GOOD,
+385355,1,1012,GOOD,"Zero Bias OK https://tinyurl.com/24ajb5r8 
+energy good https://tinyurl.com/2dzzp6kg
+EGamma OK https://tinyurl.com/27gxkjxm"
+385383,1,472,GOOD,
+385384,1,16,GOOD,
+385385,1,13,GOOD,
+385386,1,37,GOOD,
+385387,1,438,GOOD,
+385390,1,1693,GOOD,
+385391,1,590,GOOD,
+385408,1,457,GOOD,
+385415,1,568,GOOD,"Zero Bias ok https://tinyurl.com/25magjhr
+energy ok https://tinyurl.com/223tnnpb
+EGamma looks ok https://tinyurl.com/28dsb3ky"
+385422,1,1160,GOOD,
+385423,1,400,GOOD,
+385424,1,669,GOOD,
+385437,1,848,GOOD,
+385443,1,1607,GOOD,"ZeroBias OK overview https://tinyurl.com/22yyn6sn ; energy https://tinyurl.com/2dy2wseq; pizero https://tinyurl.com/27vce2uk
+EGamma OK overview https://tinyurl.com/2d4zgec7; energy https://tinyurl.com/27zcukbz; pizero https://tinyurl.com/2dpbvl3c"
+385444,1,168,GOOD,
+385447,1,242,GOOD,
+385474,1,778,GOOD,
+385478,1,683,GOOD,
+385479,1,12,GOOD,
+385480,1,15,GOOD,
+385481,1,121,GOOD,ZeroBias OK overview https://tinyurl.com/27w375dh; energy https://tinyurl.com/2xsetg6n slight drop around 50GeV bin in ZeroBias dataset but not in EGamma that looks all ok https://tinyurl.com/2bzvsayh. Maybe due to low stats. 
+385483,1,30,GOOD,
+385484,1,50,GOOD,
+385511,1,146,GOOD,
+385512,1,33,GOOD,
+385513,1,30,GOOD,
+385514,1,40,GOOD,
+385515,1,1662,GOOD,
+385532,1,55,GOOD,
+385567,1,391,GOOD,
+385568,1,270,GOOD,
+385589,1,249,GOOD,ZeroBias OK overview https://tinyurl.com/27455qdo; energy in EGamma OK https://tinyurl.com/23e9b7nh
+385590,1,10,GOOD,
+385591,1,23,GOOD,
+385592,1,55,GOOD,
+385598,1,27,GOOD,
+385600,1,97,GOOD,
+385602,1,46,GOOD,
+385604,1,1104,GOOD,
+385606,1,705,GOOD,
+385618,1,204,GOOD,
+385619,1,107,GOOD,
+385620,1,1828,GOOD,ZeroBias overview OK https://tinyurl.com/227yo6rh and energy OK https://tinyurl.com/262xm9yc; EGamma energy OK https://tinyurl.com/22ynpopg 
+385697,1,47,GOOD,
+385712,1,522,GOOD,
+385713,1,653,GOOD,
+385727,1,570,GOOD,
+385728,1,1129,GOOD,
+385738,1,1747,GOOD,"ZeroBias OK overview https://tinyurl.com/254lp9um. Red region in EB+17 due to few errors not affecting data quality. See FE status https://tinyurl.com/246d4my2 ; energy OK https://tinyurl.com/28ab9dv2; 
+EGamma Ok energy https://tinyurl.com/25jmbmx5"
+385739,1,464,GOOD,
+385754,1,156,GOOD,
+385764,1,2276,GOOD,
+385799,1,35,GOOD,
+385801,1,136,GOOD,
+385836,1,165,GOOD,
+385836,166,180,BAD,"ZeroBias OK https://tinyurl.com/2d9lw82v
+In OMS, 10:00 min downtime due to The red recycle of ECAL was not done correctly https://cmsoms.cern.ch/cms/runs/report?cms_run=385836
+in DCS LS166-180 for EE+ in standby, so declared bad due to EE+02 issue and RR not done correctly"
+385837,1,29,GOOD,
+385838,1,22,GOOD,
+385839,1,21,GOOD,
+385840,1,28,GOOD,
+385841,1,105,BAD,"going to be declared bad, given that 20+ CCUs are affected in EE+02
+ http://cmsonline.cern.ch/cms-elog/1236470"
+385842,1,1974,GOOD,
+385863,1,81,GOOD,
+385882,1,153,GOOD,
+385883,1,60,GOOD,
+385884,1,8,GOOD,
+385885,1,28,GOOD,
+385887,1,10,GOOD,
+385888,1,234,GOOD,
+385889,1,1662,GOOD,
+385908,1,901,GOOD,"ZeroBias all OK https://tinyurl.com/26ps3nla with Energy all OK https://tinyurl.com/2bus97cj
+EGamma all ok https://tinyurl.com/24er7vyx"
+385915,1,657,GOOD,
+385933,1,215,GOOD,
+385934,1,1325,GOOD,
+385956,1,79,GOOD,
+385957,1,60,GOOD,
+385958,1,323,GOOD,
+385972,1,93,GOOD,
+385976,1,251,GOOD,
+385986,1,2067,GOOD,
+386006,1,32,GOOD,
+386008,1,67,GOOD,
+386010,1,938,GOOD,"ZeroBias OK https://tinyurl.com/2b8qpyuf with energy ok https://tinyurl.com/29d97cmc
+EGamma OK pizero https://tinyurl.com/25xvwoj5"
+386025,1,1931,GOOD,
+386047,1,429,GOOD,
+386071,1,1142,GOOD,"ZeroBias ok https://tinyurl.com/2chbmqtv with energy OK  https://tinyurl.com/25aeph94
+EGamma OK pizero https://tinyurl.com/2666gn6l"
+386119,1,55,GOOD,
+386211,1,34,GOOD,
+386279,1,275,GOOD,
+386285,1,257,GOOD,
+386308,1,192,GOOD,
+386313,1,120,GOOD,
+386319,1,925,GOOD,"ECAL run control error in OMS lost few Lumi https://cmsoms.cern.ch/cms/runs/report?cms_run=386319
+Actually Tracker HV was off, but luminosity was still arriving.
+ZeroBias OK https://tinyurl.com/ynnkbgh7 with energy ok https://tinyurl.com/yw88fsz8
+EGamma OK https://tinyurl.com/ywc5zswm 
+"
+386478,1,435,GOOD,
+386505,1,337,GOOD,
+386508,1,15,GOOD,
+386509,1,1050,GOOD,
+386543,1,70,GOOD,
+386553,1,918,GOOD,
+386554,1,1398,GOOD,"ZeroBias OK https://tinyurl.com/2cf5cbsy
+Energy OK https://tinyurl.com/2cuemsbv
+EGamma OK https://tinyurl.com/2964ltvg
+"
+386592,1,482,GOOD,
+386593,1,688,GOOD,
+386594,1,884,GOOD,
+386604,1,2048,GOOD,
+386605,1,164,GOOD,"ZeroBias OK https://tinyurl.com/28rl45ro
+Energy OK https://tinyurl.com/23mmoxsh
+EGamma OK https://tinyurl.com/27x5hybb"
+386614,1,784,GOOD,
+386615,1,44,GOOD,
+386616,1,133,GOOD,
+386617,1,74,GOOD,
+386618,1,1097,GOOD,
+386629,1,99,GOOD,
+386630,1,51,GOOD,
+386640,1,1197,GOOD,"ZeroBias Ok https://tinyurl.com/2bead3wy
+Energy OK https://tinyurl.com/279njggq 
+EGamma OK https://tinyurl.com/27rphje7"
+386642,1,765,GOOD,cross check due to JETMET BAD report: nothing found strange from ECAL side
+386661,1,494,GOOD,
+386668,1,394,GOOD,
+386672,1,164,GOOD,
+386673,1,1007,GOOD,
+386679,1,396,GOOD,
+386693,1,192,GOOD,"ZeroBias OK https://tinyurl.com/2b67jkxl
+Energy OK https://tinyurl.com/2ave9pxr
+EGamma OK https://tinyurl.com/2xkm6oue"
+386694,1,1354,GOOD,
+386702,1,264,GOOD,
+386703,1,632,GOOD,
+386704,1,1106,GOOD,
+386705,1,198,GOOD,"ZEroBias OK https://tinyurl.com/24q8xd7q
+Energy Ok https://tinyurl.com/28bpvygo
+EGamma OK https://tinyurl.com/29zon9je with Pizero https://tinyurl.com/24wyefms"
+386749,1,242,GOOD,
+386753,1,1361,GOOD,
+386764,1,278,GOOD,
+386795,1,144,GOOD,
+386801,1,118,GOOD,"energy plots in runs 386753 and 386749 (low PU runs for HI test). See for instance https://tinyurl.com/2yfsw89n and attached plots. Pizero plot also https://tinyurl.com/2at4f8wz (EGamma) and https://tinyurl.com/2act6nem (ZeroBias)
+In general
+ZeroBias OK https://tinyurl.com/2xrswsan
+Energy OK https://tinyurl.com/25o7zqu6
+EGamma Ok "
+386802,1,24,GOOD,
+386803,1,20,GOOD,
+386804,1,23,GOOD,
+386805,1,23,GOOD,
+386806,1,23,GOOD,
+386807,1,48,GOOD,
+386809,1,8,GOOD,
+386810,1,18,GOOD,
+386811,1,26,GOOD,
+386812,1,21,GOOD,
+386813,1,20,GOOD,
+386814,1,298,GOOD,
+386851,1,446,GOOD,
+386852,1,537,GOOD,
+386853,1,82,GOOD,
+386854,1,592,GOOD,
+386863,1,526,GOOD,"ZeroBias Ok https://tinyurl.com/22aoq7ye
+Energy plots ok https://tinyurl.com/2xqhrafl
+EGamma OK https://tinyurl.com/2cq32mjx"
+386864,1,1529,GOOD,
+386872,1,221,GOOD,
+386873,1,380,GOOD,
+386885,1,1424,GOOD,
+386908,1,810,GOOD,
+386917,1,621,GOOD,"ZeroBias OK https://tinyurl.com/24dvlean
+Energy ok https://tinyurl.com/2bth8uf6 
+EGamma OK https://tinyurl.com/24zrxkkr"
+386924,1,1833,GOOD,
+386925,1,254,GOOD,
+386945,1,865,GOOD,
+386951,1,730,GOOD,"ZeroBias OK https://tinyurl.com/2bo2poty
+Energy OK https://tinyurl.com/2xkftd9u
+EGamma OK https://tinyurl.com/28nnpgg5"
+386974,1,712,GOOD,
+387343,1,38,GOOD,
+387474,1,463,GOOD,
+387505,1,26,GOOD,
+387506,1,341,GOOD,
+387515,1,199,GOOD,
+387516,1,19,GOOD,
+387520,1,34,GOOD,
+387521,1,30,GOOD,
+387522,1,938,GOOD,
+387528,1,349,GOOD,
+387568,1,154,GOOD,
+387570,1,294,GOOD,
+387571,1,208,GOOD,
+387574,1,1094,GOOD,"comparing 2024 dataset /ZeroBias/Run2024J-PromptReco-v1/DQMIO (2024 runs) with /ZeroBias/Run2023F-PromptReco-v1/DQMIO (blue run 373710). 
+
+some visible peaks in energy plots for the 2024 runs wrt 2023 (https://tinyurl.com/26y9kjyk). 
+
+ECAL TRG experts about it: 
+- there is more noise at high eta in EE, particularly in the ""inner corner"" xtals, which have higher electronic noise and large laser corrections. The hotspots in the BC energy maps can be seen. There is one at ~30 GeV and another at ~25 GeV in this run
+although these have high energies, when you convert to Et they are more like 2-3 GeV (since they are at eta=3). The BC and SC plots seems to be plotted in E rather than Et, so you will see these peaks occurring in the bulk of the distributions
+-these high energies at high eta are also present in regular pp running. I suspect they are a bit more prominent in the ppRef since the energies, intensities and occupancies are otherwise lower.
+- no obvious problem with the conditions. These regions will be more prominent than in 2023 since the detector has aged more and the laser corrections at high eta (which amplify the noise) are probably x2 to x3 larger than they were back then.
+
+Conclusion: ECAL marked as GOOD for this call"
+387590,1,941,GOOD,
+387606,1,120,GOOD,
+387607,1,2558,GOOD,
+387640,1,2607,GOOD,
+387668,1,759,GOOD,ZeroBias all ok https://tinyurl.com/22b2ga5u
+387669,1,458,GOOD,
+387670,1,750,GOOD,
+387672,1,223,GOOD,
+387693,1,7,GOOD,
+387694,1,8,GOOD,
+387695,1,763,GOOD,
+387696,1,2794,GOOD,ZeroBias OK https://tinyurl.com/2dake5fv
+387707,1,48,GOOD,
+387708,1,125,GOOD,
+387709,1,14,GOOD,
+387710,1,15,GOOD,
+387711,1,767,GOOD,
+387712,1,14,GOOD,
+387713,1,297,GOOD,
+387714,1,408,GOOD,
+387715,1,13,GOOD,
+387716,1,621,GOOD,
+387721,1,945,GOOD,ZeroBias OK https://tinyurl.com/28v9fryh

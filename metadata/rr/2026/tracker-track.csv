@@ -1,0 +1,306 @@
+run_number,start,end,status,comment
+401606,1,84,NOTSET,
+401614,1,137,NOTSET,
+401616,1,262,NOTSET,
+401623,1,176,GOOD,
+401624,1,338,BAD,Pixel full HV bias scan: https://cmsonline.cern.ch/cms-elog/1325444
+401625,1,132,BAD,Pixel full HV bias scan: https://cmsonline.cern.ch/cms-elog/1325444
+401626,1,131,BAD,Pixel full HV bias scan: https://cmsonline.cern.ch/cms-elog/1325444
+401627,1,250,GOOD,
+401630,1,90,GOOD,
+401631,1,41,BAD,"Pixel timing scan: -9 ns, https://cmsonline.cern.ch/cms-elog/1325510 Report https://indico.cern.ch/event/1628646/#31-results-of-2026-timing-scan"
+401632,1,38,BAD,"Pixel timing scan: -7 ns, https://cmsonline.cern.ch/cms-elog/1325510 Report https://indico.cern.ch/event/1628646/#31-results-of-2026-timing-scan"
+401633,1,40,BAD,"Pixel timing scan: -5 ns, https://cmsonline.cern.ch/cms-elog/1325510 Report https://indico.cern.ch/event/1628646/#31-results-of-2026-timing-scan One Sector Off in Layer 1-2"
+401634,1,41,BAD,"Pixel timing scan: -3 ns, https://cmsonline.cern.ch/cms-elog/1325510 Report https://indico.cern.ch/event/1628646/#31-results-of-2026-timing-scan One Sector Off in Layer 1-2"
+401635,1,41,BAD,"Pixel timing scan: -2 ns, https://cmsonline.cern.ch/cms-elog/1325510 Report https://indico.cern.ch/event/1628646/#31-results-of-2026-timing-scan One Sector Off in Layer 1-2"
+401636,1,41,BAD,"Pixel timing scan: -1 ns, https://cmsonline.cern.ch/cms-elog/1325510 Report https://indico.cern.ch/event/1628646/#31-results-of-2026-timing-scan One Sector Off in Layer 1-2"
+401637,1,40,GOOD,"Pixel timing scan: 0 ns, https://cmsonline.cern.ch/cms-elog/1325510 Report https://indico.cern.ch/event/1628646/#31-results-of-2026-timing-scan"
+401638,1,41,GOOD,"Pixel timing scan: +1 ns, https://cmsonline.cern.ch/cms-elog/1325510 Report https://indico.cern.ch/event/1628646/#31-results-of-2026-timing-scan"
+401639,1,42,BAD,"Pixel timing scan: +2 ns, https://cmsonline.cern.ch/cms-elog/1325510 Report https://indico.cern.ch/event/1628646/#31-results-of-2026-timing-scan"
+401640,1,40,BAD,"Pixel timing scan: +3 ns, https://cmsonline.cern.ch/cms-elog/1325510 Report https://indico.cern.ch/event/1628646/#31-results-of-2026-timing-scan"
+401641,1,39,BAD,"Pixel timing scan: +4 ns, https://cmsonline.cern.ch/cms-elog/1325510 Report https://indico.cern.ch/event/1628646/#31-results-of-2026-timing-scan"
+401642,1,851,GOOD,
+401661,1,114,GOOD,
+401662,1,601,BAD,Strip HV bias scan in Virgin Raw data-taking mode (special run) eLog https://cmsonline.cern.ch/cms-elog/1325601
+401663,1,19,GOOD,"HV bias scan for Strip: https://cern.ch/cnpat
+From A. Lapertosa: I would recommend to leave Good the LS 1-19 and 45-133, while the other are Bad, being affected by the scan."
+401663,20,44,BAD,HV bias scan for strip
+401663,45,133,GOOD,"HV bias scan for Strip: https://cern.ch/cnpat
+From A. Lapertosa: I would recommend to leave Good the LS 1-19 and 45-133, while the other are Bad, being affected by the scan."
+401663,134,638,BAD,HV bias scan for strip
+401664,1,111,GOOD,
+401668,1,93,GOOD,
+401669,1,406,GOOD,
+401670,1,229,GOOD,
+401671,1,812,GOOD,
+401685,1,6,NOTSET,
+401691,1,77,GOOD,
+401692,1,342,GOOD,
+401693,1,1009,GOOD,
+401694,1,167,BAD,"- Tob, Tibtid, Tec+, Tec-, Bpix, Fpix OFF for all LS: https://cmsoms.cern.ch/cms/runs/lumisection?cms_run=401694 
+no tracks: https://cern.ch/7t4bv 
+prompt feedback plots show no tracks: https://cern.ch/agpb2
+"
+401699,1,1319,GOOD,
+401730,1,33,GOOD,
+401731,1,251,GOOD,
+401732,1,51,GOOD,
+401733,1,1083,GOOD,
+401803,1,1479,GOOD,
+401832,1,22,BAD,"Extremely low stat, 10k tracks, CMS DAQ Busy, 5 nb-1 recorded"
+401844,1,522,GOOD,
+401848,1,1434,GOOD,
+401866,1,168,GOOD,"Low pile-up run, fill 11505: https://cmsoms.cern.ch/cms/fills/report?cms_fill=11505"
+401867,1,25,GOOD,"Low pile-up run, fill 11505: https://cmsoms.cern.ch/cms/fills/report?cms_fill=11505"
+401868,1,505,GOOD,"Low pile-up run, fill 11505: https://cmsoms.cern.ch/cms/fills/report?cms_fill=11505"
+401869,1,98,GOOD,"Low pile-up run, fill 11505: https://cmsoms.cern.ch/cms/fills/report?cms_fill=11505"
+401878,1,402,GOOD,
+401882,1,1363,GOOD,
+401899,1,109,GOOD,
+401916,1,161,GOOD,
+401917,1,23,GOOD,
+401918,1,172,GOOD,
+401919,1,1287,GOOD,
+401951,1,87,GOOD,
+401952,1,255,GOOD,
+401961,1,325,GOOD,
+401971,1,147,GOOD,
+401972,1,39,GOOD,
+401973,1,696,GOOD,
+401976,1,176,GOOD,
+402030,1,34,NOTSET,
+402039,1,125,GOOD,
+402040,1,562,GOOD,
+402046,1,2004,GOOD,
+402069,1,1884,GOOD,
+402070,1,234,GOOD,
+402098,1,974,GOOD,
+402099,1,286,BAD,Strip Excluded - no tracks
+402100,1,684,BAD,Strip Excluded - no tracks
+402101,1,31,GOOD,
+402102,1,389,GOOD,
+402115,1,445,GOOD,
+402143,1,888,GOOD,
+402144,1,1075,GOOD,
+402171,1,582,GOOD,
+402172,1,35,GOOD,
+402173,1,723,GOOD,
+402174,1,979,GOOD,
+402189,1,78,GOOD,
+402205,1,1285,GOOD,
+402205,1286,1290,BAD,Pixel Short Anomaly: Layer 1-2-3-4 https://cmsdials.web.cern.ch/lumisections/15557335/402205/1287?ws=tracker
+402205,1291,1367,GOOD,
+402206,1,335,GOOD,
+402207,1,511,GOOD,
+402221,1,113,GOOD,
+402221,114,131,BAD,Pixel Short Anomaly: Disk -1-2-3 https://cmsdials.web.cern.ch/lumisections/15557335/402221/126?ws=tracker
+402221,132,1068,GOOD,
+402221,1069,1069,BAD,Pixel Short Anomaly: Layer 1-2-3-4 https://cmsdials.web.cern.ch/lumisections/15557335/402221/1069?ws=tracker
+402221,1070,1649,GOOD,
+402222,1,734,GOOD,
+402243,1,317,GOOD,
+402244,1,2012,GOOD,
+402247,1,1440,GOOD,
+402247,1441,1443,BAD,Pixel Short Anomaly: Layer 1-2-3-4 https://cmsdials.web.cern.ch/lumisections/15557335/402247/1441?ws=tracker
+402247,1444,1880,GOOD,
+402248,1,36,GOOD,
+402249,1,141,GOOD,
+402262,1,312,GOOD,
+402262,313,317,BAD,Pixel Short Anomaly: Layer 1-2-3-4 https://cmsdials.web.cern.ch/lumisections/15557335/402262/313?ws=tracker
+402262,318,757,GOOD,
+402263,1,568,GOOD,
+402273,1,64,NOTSET,
+402330,1,16,GOOD,
+402330,17,29,BAD,Pixel Short Anomaly: Layer 2-3 https://cmsdials.web.cern.ch/lumisections/15557335/402330/18?ws=tracker https://cmsonline.cern.ch/cms-elog/1328877
+402330,30,1584,GOOD,
+402360,1,812,GOOD,
+402368,1,117,GOOD,
+402369,1,10,GOOD,
+402370,1,16,GOOD,
+402371,1,198,GOOD,
+402372,1,1426,GOOD,
+402399,1,44,GOOD,
+402400,1,53,GOOD,
+402404,1,45,GOOD,
+402419,1,491,GOOD,
+402420,1,15,GOOD,low stats
+402421,1,11,NOTSET,
+402422,1,9,NOTSET,
+402424,1,849,GOOD,
+402435,1,1134,GOOD,
+402446,1,464,GOOD,
+402456,1,10,GOOD,
+402457,1,21,GOOD,
+402469,1,20,BAD,No tracks. Tracker off almost all of run: https://cmsoms.cern.ch/cms/runs/lumisection?cms_run=402469
+402470,1,17,NOTSET,
+402471,1,320,GOOD,
+402471,321,325,BAD,Pixel Short Anomaly: Disk -2-3 https://cmsdials.web.cern.ch/lumisections/15557335/402471/321?ws=tracker
+402471,326,513,GOOD,
+402472,1,549,GOOD,
+402490,1,697,GOOD,
+402512,1,1255,GOOD,
+402512,1256,1258,BAD,Pixel Short Anomaly: Layer 1-2  https://cmsdials.web.cern.ch/lumisections/15557335/402512/1257?ws=tracker
+402512,1259,1682,GOOD,
+402513,1,767,GOOD,
+402536,1,119,GOOD,
+402537,1,2955,GOOD,
+402538,1,1509,GOOD,
+402539,1,2065,GOOD,
+402560,1,226,GOOD,
+402574,1,1680,GOOD,
+402575,1,946,GOOD,
+402601,1,1486,GOOD,
+402602,1,32,BAD,Strip Excluded
+402603,1,2391,GOOD,
+402604,1,1682,GOOD,
+402649,1,29,NOTSET,
+402652,1,1741,GOOD,
+402653,1,2118,GOOD,
+402654,1,1558,GOOD,
+402655,1,2164,GOOD,
+402678,1,5,NOTSET,
+402679,1,20,NOTSET,
+402680,1,42,GOOD,
+402681,1,565,GOOD,
+402682,1,1122,GOOD,
+402683,1,298,GOOD,
+402736,1,63,GOOD,
+402739,1,1921,GOOD,
+402764,1,410,NOTSET,
+402765,1,90,NOTSET,
+402775,1,455,GOOD,
+402783,1,666,GOOD,
+402787,1,393,GOOD,
+402788,1,1394,GOOD,
+402805,1,309,GOOD,
+402815,1,2535,GOOD,
+402816,1,1439,GOOD,
+402817,1,9,NOTSET,
+402818,1,14,NOTSET,
+402819,1,52,GOOD,
+402820,1,656,GOOD,
+402822,1,1539,GOOD,
+402823,1,1279,GOOD,
+402824,1,14,NOTSET,
+402825,1,133,GOOD,
+402989,1,126,NOTSET,
+402990,1,36,NOTSET,
+402991,1,63,NOTSET,
+402999,1,47,NOTSET,
+403000,1,31,NOTSET,
+403004,1,70,NOTSET,
+403008,1,162,GOOD,
+403012,1,415,BAD,"Pixels excluded, tracking plots empty"
+403013,1,1492,GOOD,
+403026,1,739,GOOD,
+403091,1,27,GOOD,
+403092,1,700,GOOD,
+403104,1,1206,GOOD,
+403136,1,2121,GOOD,
+403137,1,1568,GOOD,
+403138,1,1167,GOOD,
+403166,1,1453,GOOD,
+403167,1,3515,GOOD,
+403178,1,39,NOTSET,
+403179,1,132,NOTSET,
+403181,1,83,BAD,no data
+403182,1,1276,GOOD,
+403193,1,1025,GOOD,
+403194,1,641,GOOD,
+403195,1,1194,GOOD,
+403213,1,25,BAD,no tracks
+403214,1,1398,GOOD,
+403228,1,147,NOTSET,
+403231,1,106,NOTSET,
+403244,1,539,GOOD,"MD, special run, Pile-up 130"
+403256,1,603,GOOD,"MD, special run, Pile-up 130"
+403313,1,68,NOTSET,
+403316,1,134,NOTSET,
+403318,1,170,NOTSET,
+403329,1,175,NOTSET,
+403332,1,119,NOTSET,
+403336,1,35,NOTSET,
+403340,1,436,GOOD,1.2 TeV fill
+403346,1,38,NOTSET,
+403348,1,331,GOOD,1.2 TeV fill
+403350,1,71,GOOD,1.2 TeV fill
+403392,1,414,GOOD,1.2 TeV fill
+403397,1,179,NOTSET,
+403404,1,40,NOTSET,
+403410,1,800,GOOD,1.2 TeV fill
+403413,1,127,GOOD,1.2 TeV fill
+403420,1,215,GOOD,1.2 TeV fill
+403421,1,531,GOOD,1.2 TeV fill
+403441,1,128,GOOD,
+403442,1,48,GOOD,
+403443,1,35,GOOD,
+403449,1,138,GOOD,
+403450,1,14,BAD,"Extremely low stats, only 500 tracks, 0.23 nb-1"
+403451,1,223,GOOD,
+403456,1,62,NOTSET,
+403457,1,336,GOOD,
+403461,1,2097,GOOD,
+403472,1,35,NOTSET,
+403487,1,40,GOOD,
+403489,1,559,GOOD,
+403493,1,2072,GOOD,
+403493,2073,2078,BAD,Pixel Short Anomaly: Disk -2 and -1 https://cmsdials.web.cern.ch/lumisections/15590872/403493/2074?ws=tracker
+403493,2079,2169,GOOD,
+403567,1,847,GOOD,
+403568,1,11,NOTSET,
+403569,1,37,NOTSET,
+403572,1,195,GOOD,
+403629,1,70,GOOD,
+403634,1,491,GOOD,
+403634,492,493,BAD,Pixel Short Anomaly: Disk 2-3 https://cmsdials.web.cern.ch/lumisections/15590872/403634/492?ws=tracker
+403634,494,1397,GOOD,
+403635,1,130,GOOD,
+403663,1,327,GOOD,
+403663,328,334,BAD,Pixel Short Anomaly: Disk 1-2-3 https://cmsdials.web.cern.ch/lumisections/15590872/403663/329?ws=tracker
+403663,335,2373,GOOD,
+403685,1,152,GOOD,
+403685,153,154,BAD,Pixel Short Anomaly: Disk 1-2-3 https://cmsdials.web.cern.ch/lumisections/15590872/403685/154?ws=tracker
+403685,155,259,GOOD,
+403686,1,669,GOOD,
+403687,1,411,GOOD,
+403688,1,122,GOOD,
+403696,1,168,GOOD,
+403696,169,173,BAD,Pixel Short Anomaly: Disk 1-2-3 https://cmsdials.web.cern.ch/lumisections/15590872/403696/170?ws=tracker
+403696,174,340,GOOD,
+403699,1,598,GOOD,
+403716,1,830,GOOD,
+403716,831,831,BAD,Pixel Short Anomaly: Layer 3-4 https://cmsdials.web.cern.ch/lumisections/15586598/403716/831?ws=tracker
+403716,832,1057,GOOD,
+403717,1,451,GOOD,
+403718,1,534,GOOD,
+403747,1,167,GOOD,
+403748,1,15,GOOD,
+403749,1,40,NOTSET,
+403751,1,792,GOOD,
+403774,1,59,GOOD,
+403774,60,61,BAD,Pixel Short Anomaly: Disk -2-3 https://cmsdials.web.cern.ch/lumisections/15590872/403774/61?ws=tracker
+403774,62,175,GOOD,
+403775,1,1955,GOOD,
+403781,1,19,NOTSET,
+403784,1,35,NOTSET,
+403811,1,355,GOOD,
+403811,356,357,BAD,Pixel Short Anomaly: Disk 1-3 https://cmsdials.web.cern.ch/lumisections/15590872/403811/357?ws=tracker
+403811,358,435,GOOD,
+403818,1,2042,GOOD,
+403863,1,54,GOOD,Special run with pile-up = 7
+403864,1,23,BAD,"Extremely low stat, only 100 tracks"
+403866,1,1701,GOOD,Special run with pile-up = 7
+403867,1,633,GOOD,
+403867,634,638,BAD,Pixel Short Anomaly: Layer 1-2-3-4 https://cmsdials.web.cern.ch/lumisections/15590872/403867/635?ws=tracker
+403867,639,986,GOOD,
+403868,1,154,NOTSET,
+403871,1,130,NOTSET,
+403893,1,17,BAD,No tracks (CMS active only before Stable beams)
+403894,1,716,BAD,"2 quarters of FPix (BpI, BpO) are Off"
+403895,1,126,BAD,"2 quarters of FPix (BpI, BpO) are Off"
+403937,1,718,BAD,"- Half of each Bpix disk off: https://tinyurl.com/ynf9e5ku
+- Track phi distribution disagreement: https://cern.ch/xiiyc
+- Track eta distribution disagreement: https://cern.ch/pxp5f
+- Track dxy distribution disagreement: https://cern.ch/52iuc
+- Fewer tracks per event matched to main vertex: https://cern.ch/fx8u9"
+404010,1,309,NOTSET,

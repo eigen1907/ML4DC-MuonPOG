@@ -5,23 +5,6 @@
 __pycache__/
 *.py[cod]
 
-/metadata/*
-!/metadata/json/
-!/metadata/oms/
-!/metadata/rr/
-/metadata/json/*
-!/metadata/json/dcs/
-!/metadata/json/golden/
-!/metadata/json/muon/
-/metadata/json/dcs/*
-/metadata/json/golden/*
-/metadata/json/muon/*
-!/metadata/json/*/.gitkeep
-/metadata/oms/*
-/metadata/rr/*
-!/metadata/oms/.gitkeep
-!/metadata/rr/.gitkeep
-
 /output/*
 !/output/01_data/
 !/output/02_dataset/

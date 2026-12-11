@@ -1,0 +1,265 @@
+run_number,start,end,status,comment
+401606,1,84,NOTSET,
+401614,1,137,NOTSET,
+401616,1,262,NOTSET,
+401623,1,176,NOTSET,
+401624,1,338,BAD,Essentially no electrons and we see that's related to the PIX HV bias scan
+401625,1,132,NOTSET,
+401626,1,131,NOTSET,
+401627,1,250,BAD,"Maybe the issue is not in HCAL, but we can tell that there is an issue somewhere because the statistic in both electrons and photons is ridiculous. This run is 250 LS long, totally comparable to 401670 which for us is GOOD. Issues in the trigger ? "
+401630,1,90,GOOD,"Short(ish) run, could be GOOD"
+401631,1,41,NOTSET,
+401632,1,38,NOTSET,
+401633,1,40,NOTSET,
+401634,1,41,NOTSET,
+401635,1,41,NOTSET,
+401636,1,41,NOTSET,
+401637,1,40,NOTSET,
+401638,1,41,NOTSET,
+401639,1,42,NOTSET,
+401640,1,40,NOTSET,
+401641,1,39,NOTSET,
+401642,1,851,GOOD,
+401661,1,114,GOOD,
+401662,1,601,NOTSET,
+401663,1,19,GOOD,We see the inclusive distributions for electrons and we see some distortions. So we decide to follow the GOOD/BAD vs LS suggested by the TRACKER because of the HV scan in the strips. 
+401663,20,44,BAD,We see the inclusive distributions for electrons and we see some distortions. So we decide to follow the GOOD/BAD vs LS suggested by the TRACKER because of the HV scan in the strips. 
+401663,45,133,GOOD,
+401663,134,638,BAD,We see the inclusive distributions for electrons and we see some distortions. So we decide to follow the GOOD/BAD vs LS suggested by the TRACKER because of the HV scan in the strips
+401664,1,111,GOOD,Minus the LS when the tracking is in STBY
+401668,1,93,GOOD,Within the limited statistics
+401669,1,406,GOOD,
+401670,1,229,GOOD,
+401671,1,812,GOOD,
+401685,1,6,NOTSET,
+401691,1,77,GOOD,
+401692,1,342,GOOD,
+401693,1,1009,GOOD,
+401694,1,167,NOTSET,
+401699,1,1319,GOOD,
+401730,1,33,GOOD,
+401731,1,251,GOOD,
+401732,1,51,GOOD,
+401733,1,1083,GOOD,
+401803,1,1479,GOOD,
+401832,1,22,NOTSET,
+401844,1,522,GOOD,
+401848,1,1434,GOOD,
+401866,1,168,GOOD,"But we see that this has low PU, in blue in the plot  (https://cern.ch/ft68q) compared to our ref. 401848"
+401867,1,25,GOOD,"Short run and low PU. We have little statisics. We flag it GOOD, since we see that it's GOOD for TRK and ECAL"
+401868,1,505,GOOD,Again low PU (in blue https://cern.ch/nia8u)
+401869,1,98,GOOD,again low PU ( in blue https://cern.ch/rs3vv) and low stat.  
+401878,1,402,GOOD,
+401882,1,1363,GOOD,
+401899,1,109,GOOD,"Good, with low stat for electrons due to 1/2 run in STBY from TRK"
+401916,1,161,GOOD,
+401917,1,23,GOOD,"Very short run, but it looks ok, as far as we can tell with the available statistics"
+401918,1,172,GOOD,
+401919,1,1287,GOOD,
+401951,1,87,GOOD,
+401952,1,255,GOOD,
+401961,1,325,GOOD,
+401971,1,147,GOOD,
+401972,1,39,GOOD,
+401973,1,696,GOOD,
+401976,1,176,GOOD,
+402030,1,34,NOTSET,
+402039,1,125,GOOD,
+402040,1,562,GOOD,
+402046,1,2004,GOOD,
+402069,1,1884,GOOD,
+402070,1,234,GOOD,
+402098,1,974,BAD,"We see an abnormal energy distribution in EE for Photons ( https://cern.ch/87qbl). Black is our reference run 402046, blue is the current run. Plus we see a firing along Phi in he EE ( https://cern.ch/pi3d5 ). We guess this is coming from ECAL ?? "
+402099,1,286,NOTSET,
+402100,1,684,NOTSET,
+402101,1,31,BAD,"Again, as in previous run we see an abnormal photons energy distribution in EE  ( https://cern.ch/5jndk) Blue is the current run"
+402102,1,389,BAD,"As in the previous two runs, we see an abnormal energy distribution for photons (https://cern.ch/fcror). Blue is the current run, black is our reference run 402046.  Jointly with a spike in the phi distribution of photons ( https://cern.ch/3efw6 ). Given that this are photons ( i.e. not tracker involved for electron) we think that something is wrong with the ECAL Endcap"
+402115,1,445,GOOD,
+402143,1,888,GOOD,
+402144,1,1075,GOOD,
+402171,1,582,GOOD,
+402172,1,35,GOOD,
+402173,1,723,GOOD,
+402174,1,979,GOOD,
+402189,1,78,GOOD,"Short(ish) run, but looks good within statistics"
+402205,1,1367,GOOD,
+402206,1,335,GOOD,
+402207,1,511,GOOD,
+402221,1,1649,GOOD,
+402222,1,734,GOOD,
+402243,1,317,GOOD,
+402244,1,2012,GOOD,
+402247,1,1880,GOOD,
+402248,1,36,GOOD,Short run. Looks good within the limited statistics
+402249,1,18,GOOD,
+402249,19,141,BAD,"We mark bad the long STBY of TRK+PIX in this run. We see it as very reduced stats, altough the run is not too short + a large number of events with ZERO vertices"
+402262,1,757,GOOD,
+402263,1,568,GOOD,
+402273,1,64,NOTSET,
+402330,1,1584,GOOD,
+402360,1,812,GOOD,
+402368,1,117,GOOD,
+402369,1,10,GOOD,"VERY short run. From the statistics we have we cannot say much, however we flag it good since both ECAL and Tracking flagged it GOOD"
+402370,1,16,GOOD,Same comment as previous run
+402371,1,198,GOOD,
+402372,1,1426,GOOD,
+402399,1,44,GOOD,"For photons it looks ok. But for electrons, even the sub-optimal electrons, we have a few events. We guess a combination of a short run plus Tracking in STBY for ~50% of the run. So, for electrons is impossible for us to express an opinion. We flag the run GOOD on the base of the GOOD flag applied by both TRK and ECAL, but we are open to change the flag if required by other observations"
+402400,1,53,GOOD,This run is only slightly longer than the previous run. BUT the Tracking were ON all the time and we have enough statistics
+402404,1,45,NOTSET,
+402419,1,491,GOOD,
+402420,1,15,NOTSET,
+402421,1,11,NOTSET,
+402422,1,9,NOTSET,
+402424,1,849,GOOD,
+402435,1,1134,GOOD,
+402446,1,464,GOOD,
+402456,1,10,GOOD,"Very short run, but TRK was ON for the whole duration. We flag the run good within the limited statisics"
+402457,1,21,GOOD,
+402469,1,20,NOTSET,
+402470,1,17,NOTSET,
+402471,1,513,GOOD,
+402472,1,549,GOOD,
+402490,1,697,GOOD,
+402512,1,1682,GOOD,
+402513,1,767,GOOD,
+402536,1,119,GOOD,Low PU run (https://cern.ch/57y23). Comparison is here with run 402244 used as reference for the whole cycle 
+402537,1,2955,GOOD,"Low PU run (https://cern.ch/jjph5). Comparison is made with run 402244, the reference used for the whole cycle"
+402538,1,1509,GOOD,Low PU
+402539,1,2065,GOOD,low PU
+402560,1,226,GOOD,Low PU with some tail
+402574,1,1680,GOOD,Low PU
+402575,1,946,GOOD,Low PU
+402601,1,1486,GOOD,Low PU
+402602,1,32,NOTSET,
+402603,1,2391,GOOD,Low PU
+402604,1,1682,GOOD,Low PU
+402649,1,29,NOTSET,
+402652,1,1741,GOOD,Low PU
+402653,1,2118,GOOD,Low PU
+402654,1,1558,GOOD,Low PU
+402655,1,2164,GOOD,
+402678,1,5,NOTSET,
+402679,1,20,NOTSET,
+402680,1,42,GOOD,"Small(ish) statistics. Looks good. Mixed PU regime (https://cern.ch/gdmdl). Blue is this run, black is the reference run  402655 used for this round of validation "
+402681,1,565,GOOD,Low PU
+402682,1,1122,GOOD,Low PU
+402683,1,298,GOOD,Low PU
+402736,1,63,GOOD,"Good, mixed PU regime (https://cern.ch/chqmc) blue is this run. Black is 402655 used as reference in this round of certification"
+402739,1,1921,GOOD,Low PU
+402764,1,410,NOTSET,
+402765,1,90,NOTSET,
+402775,1,455,GOOD,Low PU mainly
+402783,1,666,GOOD,Low PU
+402787,1,393,GOOD,Low PU
+402788,1,1394,GOOD,Low  PU
+402805,1,309,GOOD,
+402815,1,2535,GOOD,
+402816,1,1410,GOOD,Low PU
+402816,1411,1439,NOTSET,
+402817,1,9,NOTSET,
+402818,1,14,NOTSET,
+402819,1,52,GOOD,"Low PU. Pretty short run, but within statistics we think is good"
+402820,1,656,GOOD,Low PU 
+402822,1,1539,GOOD,
+402823,1,1279,GOOD,"Low PU. Overall good, but we observe ( as in a number of previous runs) a non negligible displacement of the electron vertex along Z ( https://cern.ch/spacb). Blue is this run, black is 402655 used as reference. "
+402824,1,14,NOTSET,
+402825,1,133,GOOD,Low PU. Same displacement in the electron vertex towards negative values
+402989,1,126,NOTSET,
+402990,1,36,NOTSET,
+402991,1,63,NOTSET,
+402999,1,47,NOTSET,
+403000,1,31,NOTSET,
+403004,1,70,NOTSET,
+403008,1,162,GOOD,Low PU
+403012,1,415,NOTSET,
+403013,1,1492,GOOD,Low PU
+403026,1,739,GOOD,Low PU
+403091,1,27,GOOD,"PU~ 33 (https://cern.ch/9bpqp blue this run, black the reference 403136"
+403092,1,700,GOOD,Low Pu with some small tails
+403104,1,1206,GOOD,Low PU with some small tail
+403136,1,2121,GOOD,Low PU
+403137,1,1568,GOOD,Low PU
+403138,1,1167,GOOD,Low PU
+403166,1,1453,GOOD,Low PU
+403167,1,3515,GOOD,Low PU - Good for the LS ECAL was ON
+403178,1,39,NOTSET,
+403179,1,132,NOTSET,
+403181,1,83,NOTSET,
+403182,1,1276,GOOD,Low PU
+403193,1,1025,GOOD,Low PU with some small tail
+403194,1,641,GOOD,Low PU
+403195,1,1194,GOOD,Low PU
+403213,1,25,BAD,No Electrons and bad track isolation variables for photons. 
+403214,1,1398,GOOD,Low PU
+403228,1,147,NOTSET,
+403231,1,106,NOTSET,
+403244,1,539,NOTSET,
+403256,1,603,NOTSET,
+403313,1,68,NOTSET,
+403316,1,134,NOTSET,
+403318,1,170,NOTSET,
+403329,1,175,NOTSET,
+403332,1,119,NOTSET,
+403336,1,35,NOTSET,
+403340,1,436,GOOD,
+403346,1,38,NOTSET,
+403348,1,331,GOOD,
+403350,1,71,GOOD,The statistics is very limited. We only see electrons with sub-optimal selection. We mark this run good since Tracking and ECAL are fine
+403392,1,414,GOOD,
+403397,1,179,NOTSET,
+403404,1,40,NOTSET,
+403410,1,800,GOOD,
+403413,1,127,GOOD,
+403420,1,215,GOOD,Within the statiscs available we cannot spot the issue with EB-16 mentioned by ECAL
+403421,1,531,GOOD,
+403441,1,128,GOOD,
+403442,1,48,GOOD,
+403443,1,35,GOOD,
+403449,1,138,GOOD,
+403450,1,14,NOTSET,
+403451,1,223,GOOD,
+403456,1,62,NOTSET,
+403457,1,336,GOOD,
+403461,1,2097,GOOD,
+403472,1,35,NOTSET,
+403487,1,40,NOTSET,
+403489,1,559,GOOD,
+403493,1,2169,GOOD,
+403567,1,847,GOOD,
+403568,1,11,NOTSET,
+403569,1,37,NOTSET,
+403572,1,195,GOOD,
+403629,1,70,GOOD,
+403634,1,1397,GOOD,
+403635,1,130,GOOD,
+403663,1,2373,GOOD,
+403685,1,259,GOOD,
+403686,1,669,GOOD,
+403687,1,411,GOOD,
+403688,1,122,GOOD,
+403696,1,340,GOOD,
+403699,1,598,GOOD,
+403716,1,1057,GOOD,
+403717,1,451,GOOD,
+403718,1,534,GOOD,
+403747,1,167,GOOD,
+403748,1,15,GOOD,"Very short run and we have little statistics to judge. Given that Tracking and ECAL are GOOD, we confidently mark this run good"
+403749,1,40,NOTSET,
+403751,1,792,GOOD,
+403774,1,175,GOOD,
+403775,1,1955,GOOD,
+403781,1,19,NOTSET,
+403784,1,35,NOTSET,
+403811,1,435,GOOD,
+403818,1,2042,GOOD,
+403863,1,54,GOOD,Low PU
+403864,1,23,NOTSET,
+403866,1,1701,GOOD,Low PU
+403867,1,986,GOOD,
+403868,1,154,NOTSET,
+403871,1,130,NOTSET,
+403893,1,17,NOTSET,
+403894,1,716,BAD,"We observe a distorted distribution in the electrons Vertex eta (https://cern.ch/fnkcu) plus bad Tracking isolation (for photons) in the Endcaps (https://cern.ch/lboe4). In these plots blue is this run, black is our reference 403818. We cross checked with the Tracking report, and this is evidently related to the sectors of FPIX being Off"
+403895,1,126,BAD,Same diagnosis as in previous run
+403937,1,718,BAD,Same diagnosis as  in previous run
+404010,1,309,NOTSET,

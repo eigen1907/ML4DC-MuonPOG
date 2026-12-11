@@ -1,0 +1,904 @@
+run_number,start,end,status,comment
+378981,1,1121,GOOD,
+378985,1,869,GOOD,
+378993,1,208,GOOD,
+378994,1,34,GOOD,
+378995,1,25,GOOD,
+378995,26,33,NOTSET,
+378996,1,23,GOOD,
+378996,24,31,NOTSET,
+378997,1,22,GOOD,
+378997,23,31,NOTSET,
+378998,1,23,GOOD,
+378998,24,31,NOTSET,
+378999,1,24,GOOD,
+378999,25,32,NOTSET,
+379000,1,23,GOOD,
+379000,24,32,NOTSET,
+379001,1,31,GOOD,
+379002,1,7,GOOD,
+379003,1,34,GOOD,
+379004,1,33,GOOD,
+379005,1,31,GOOD,
+379006,1,27,GOOD,
+379007,1,29,GOOD,
+379008,1,23,GOOD,
+379008,24,32,NOTSET,
+379009,1,22,GOOD,
+379009,23,31,NOTSET,
+379010,1,23,GOOD,
+379010,24,27,NOTSET,
+379011,1,411,GOOD,"Periodic high L1T deadtime related to Pixel timing scan. L1T is ok, but the data might not be good for physics. Elog: http://cmsonline.cern.ch/cms-elog/1208943"
+379012,1,479,GOOD,
+379028,1,605,GOOD,
+379029,1,25,GOOD,
+379029,26,57,BAD,"LS 26-57: DT LV off in YB0, causing 35 MHz rate and 100% trigger deadtime. L1T is ok. Report: http://schwick.web.cern.ch/schwick/rctools/dailyReport/detailReport/display/2024-04-07"
+379029,58,67,GOOD,
+379029,68,77,NOTSET,
+379030,1,18,NOTSET,
+379031,1,317,GOOD,
+379058,1,881,GOOD,
+379075,1,448,GOOD,
+379154,1,1086,GOOD,
+379238,1,310,GOOD,
+379243,1,365,GOOD,
+379252,1,681,GOOD,
+379253,1,128,GOOD,
+379315,1,321,GOOD,
+379316,1,253,GOOD,
+379317,1,13,GOOD,
+379318,1,111,GOOD,
+379337,1,227,GOOD,
+379338,1,207,GOOD,
+379349,1,359,GOOD,
+379350,1,231,GOOD,
+379350,232,239,NOTSET,
+379355,1,26,GOOD,
+379355,27,42,BAD,LS 27-42: L1T is okay. Pixel cooling problem caused 100% L1T deadtime.
+379355,43,77,GOOD,
+379356,1,637,GOOD,No physically meaningful LS range.
+379357,1,101,GOOD,No physically meaningful LS range.
+379367,1,993,GOOD,No physically meaningful LS range.
+379380,1,36,NOTSET,
+379382,1,196,GOOD,No physically meaningful LS range.
+379385,1,301,GOOD,No physically meaningful LS range.
+379385,302,316,NOTSET,
+379387,1,32,NOTSET,
+379388,1,31,NOTSET,
+379389,1,22,NOTSET,
+379390,1,243,GOOD,No physically meaningful LS range.
+379390,244,246,NOTSET,
+379391,1,840,GOOD,No physically meaningful LS range.
+379415,1,31,GOOD,LS 32-61: CSC FED 862 causing large fluctuations L1T deadtime. Elog shttp://cmsonline.cern.ch/cms-elog/1210273
+379415,32,61,BAD,LS 32-61: CSC FED 862 causing large flctuations L1T deadtime. Elog shttp://cmsonline.cern.ch/cms-elog/1210273
+379415,62,66,GOOD,LS 32-61: CSC FED 862 causing large fluctuations L1T deadtime. Elog shttp://cmsonline.cern.ch/cms-elog/1210273
+379416,1,34,GOOD,
+379416,35,55,BAD,"LS 35-55, 89-93, 103-106: CSC causes high fluctuating L1T deadtime. http://cmsonline.cern.ch/cms-elog/1210766"
+379416,56,88,GOOD,
+379416,89,93,BAD,"LS 35-55, 89-93, 103-106: CSC causes high fluctuating L1T deadtime. http://cmsonline.cern.ch/cms-elog/1210766"
+379416,94,102,GOOD,
+379416,103,106,BAD,"LS 35-55, 89-93, 103-106: CSC causes high fluctuating L1T deadtime. http://cmsonline.cern.ch/cms-elog/1210766"
+379416,107,243,GOOD,
+379420,1,572,GOOD,
+379425,1,250,GOOD,
+379433,1,86,GOOD,
+379442,1,324,GOOD,
+379454,1,552,GOOD,
+379456,1,1227,GOOD,
+379470,1,826,GOOD,
+379530,1,656,GOOD,
+379613,1,157,GOOD,
+379613,158,166,BAD,LS 158-166: L1T is ok. 100% L1T deadtime due to ECAL preshower backpressure.
+379613,167,167,GOOD,
+379613,168,172,NOTSET,
+379614,1,8,GOOD,Only few LS. Mark as GOOD because the previous/next runs with more physically meaningful LS (379613 and 379617) are GOOD
+379615,1,12,GOOD,Only few LS. Mark as GOOD because the previous/next runs with more physically meaningful LS (379613 and 379617) are GOOD.
+379616,1,3,BAD,L1T is ok. 100% L1T deadtime due to backpressure from ES
+379616,4,10,GOOD,
+379617,1,670,GOOD,
+379618,1,371,GOOD,
+379619,1,97,GOOD,No physically meaningful LS range.
+379660,1,1574,GOOD,
+379661,1,1027,GOOD,
+379729,1,1641,GOOD,
+379765,1,1747,GOOD,
+379766,1,16,NOTSET,
+379774,1,305,GOOD,
+379866,1,1404,GOOD,
+379984,1,1001,GOOD,
+380001,1,767,GOOD,
+380005,1,31,NOTSET,
+380005,32,311,GOOD,
+380005,312,316,BAD,High Dead time
+380005,317,1113,GOOD,
+380006,1,6,GOOD,
+380007,1,167,GOOD,
+380029,1,89,GOOD,
+380029,90,119,BAD,"LS 90-112: High L1T deadtime due to unknown source. 
+LS 113-119: High l1T deadtime due to ES.
+https://its.cern.ch/jira/browse/CMSLITDPG-1260"
+380029,120,125,GOOD,
+380030,1,389,GOOD,
+380031,1,14,GOOD,
+380032,1,175,GOOD,
+380033,1,94,GOOD,
+380043,1,1082,GOOD,
+380049,1,913,GOOD,
+380050,1,9,GOOD,
+380051,1,747,GOOD,
+380052,1,12,GOOD,
+380052,13,22,BAD,LS 13-22: Run was crashed due to Tracker. Elog: http://cmsonline.cern.ch/cms-elog/1212250
+380052,23,32,GOOD,
+380053,1,148,GOOD,
+380056,1,199,GOOD,
+380066,1,630,GOOD,
+380074,1,1393,GOOD,
+380115,1,1855,GOOD,
+380126,1,1000,GOOD,
+380127,1,545,GOOD,
+380128,1,404,GOOD,
+380129,1,92,GOOD,L1T DQM plots in OfflineDQM are empty
+380194,1,14,GOOD,No physically meaningful LS range.
+380195,1,80,BAD, Error in CSC during first 80 lumisections.
+380195,81,177,GOOD,
+380196,1,12,GOOD,
+380197,1,390,GOOD,
+380235,1,295,GOOD,
+380236,1,52,GOOD,
+380236,53,58,BAD,High deadtime rate 53-58 LS
+380236,59,85,GOOD,
+380237,1,47,GOOD,
+380238,1,59,GOOD,
+380306,1,281,GOOD,
+380306,282,282,NOTSET,
+380307,1,29,BAD,Mismatch in uGT unprescaled/prescaled algo. Reported in: https://its.cern.ch/jira/browse/CMSLITDPG-1267
+380308,1,44,GOOD,
+380309,1,356,GOOD,
+380310,1,1213,GOOD,
+380310,1214,1434,NOTSET,
+380346,1,334,GOOD,
+380346,335,341,BAD,High deadtime
+380346,342,606,GOOD,
+380346,607,625,BAD,High deadtime
+380348,1,341,GOOD,
+380348,342,355,BAD,High deadtime
+380349,1,731,GOOD,
+380360,1,2011,GOOD,
+380377,1,482,GOOD,
+380384,1,798,GOOD,
+380384,799,810,BAD,High deadtime in LS 799-806
+380385,1,1303,GOOD,
+380399,1,561,GOOD,
+380400,1,79,GOOD,HCAL Issue [https://cmsonline.cern.ch/webcenter/portal/cmsonline/pages_common/elog?wc.contextURL=/spaces/cmsonline&__adfpwp_action_portlet=683379043&__adfpwp_backurl=https://cmsonline.cern.ch:443/webcenter/portal/cmsonline/pages_common/elog?wc.contextURL=/spaces/cmsonline&_piref683379043.strutsAction=/viewMessageDetails.do?msgId=1213779&subId=11&sortReverse=on&allLogs=on&fromDate=2004-01-01&interval=&toDate=2024-05-09&author=&type=&subject=&text=380401&caseCheck=false&displayStart=0]
+380401,1,19,GOOD,
+380403,1,318,GOOD,
+380444,1,343,GOOD,
+380446,1,321,GOOD,
+380446,322,326,BAD,LS 322-326: High L1T deadtim
+380446,327,1033,GOOD,
+380446,1034,1048,BAD,High deadtime LS 332-335 and LS 1034-1038
+380447,1,849,GOOD,
+380466,1,400,GOOD,
+380466,401,415,BAD,High deadtime - Tracker issue
+380466,416,555,GOOD,
+380466,556,616,BAD,High deadtime - ECal issue
+380470,1,1945,GOOD,
+380481,1,907,GOOD,
+380513,1,1171,GOOD,
+380514,1,9,NOTSET,
+380515,1,11,NOTSET,
+380516,1,13,BAD,Run blocked by corrupted data from FED 251
+380517,1,81,GOOD,
+380531,1,355,GOOD,
+380531,356,361,BAD,High DT LS 356-361 and 914-918
+380531,362,913,GOOD,
+380531,914,918,BAD,High DT LS 356-361 and 914-918
+380531,919,1067,GOOD,
+380532,1,19,BAD,High L1T deadtime due to ES (ECAL preshower) FED 564 stuck.
+380533,1,8,BAD,"FED stuck
+"
+380534,1,780,GOOD,
+380535,1,26,BAD,FED error
+380537,1,58,GOOD,
+380537,59,66,BAD,LS 59-66: 100% L1T deadtime due to ES FED in error
+380537,67,72,GOOD,
+380538,1,165,GOOD,
+380538,166,185,NOTSET,
+380564,1,779,GOOD,L1T muon efficiency 10-15% lower in OMTF. JIRA: https://its.cern.ch/jira/browse/CMSLITDPG-1282
+380564,780,787,BAD,LS 780 - 787: High L1T deadtime due to backpressure from ES
+380564,788,795,GOOD,L1T muon efficiency 10-15% lower in OMTF. JIRA: https://its.cern.ch/jira/browse/CMSLITDPG-1282
+380565,1,23,BAD,High deadtime
+380567,1,1140,GOOD,L1T muon efficiency 10-15% lower in OMTF. JIRA: https://its.cern.ch/jira/browse/CMSLITDPG-1282
+380623,1,431,GOOD,Low occupancy in CSC ME+1 chambers causing 15% drop in Muon efficiency in EMTF
+380624,1,809,GOOD,
+380624,810,812,BAD,High deadtime
+380624,813,817,NOTSET,
+380625,1,7,GOOD,
+380625,8,10,BAD,LS 8-10: High L1T deadtime due to backpressure from CSC FED 831
+380625,11,15,GOOD,
+380626,1,9,GOOD,
+380626,10,12,BAD,High deadtime
+380626,13,17,GOOD,
+380626,18,20,BAD,High deadtime
+380626,21,24,NOTSET,
+380627,1,808,GOOD,
+380627,809,858,NOTSET,
+380647,1,34,NOTSET,
+380647,35,410,GOOD,
+380647,411,419,NOTSET,
+380648,1,150,GOOD,
+380649,1,580,GOOD,
+380878,1,17,BAD, !L1 Global Trigger downtime caused by a configuration problem
+380883,1,13,BAD,L1 Global Trigger downtime caused by a configuration problem : 0 red and 1 green recycles
+380933,1,789,GOOD,
+380933,790,798,NOTSET,
+380945,1,246,GOOD,
+380945,247,253,NOTSET,
+380947,1,823,GOOD,
+380947,824,841,NOTSET,
+380956,1,34,NOTSET,
+380963,1,32,NOTSET,
+380963,33,954,GOOD,
+380963,955,979,NOTSET,
+381012,1,46,NOTSET,
+381017,1,47,NOTSET,
+381022,1,37,NOTSET,
+381022,38,624,GOOD,
+381022,625,657,NOTSET,
+381053,1,31,NOTSET,
+381053,32,139,GOOD,"low non-smooth rate (https://its.cern.ch/jira/browse/CMSLITDPG-1286). Marked GOOD, not yet signed off"
+381053,140,155,NOTSET,
+381065,1,34,NOTSET,
+381065,35,825,GOOD,
+381065,826,849,NOTSET,
+381067,1,331,GOOD,
+381067,332,357,NOTSET,
+381068,1,64,GOOD,
+381069,1,307,GOOD,
+381069,308,313,NOTSET,
+381070,1,425,GOOD,
+381070,426,448,NOTSET,
+381075,1,66,NOTSET,
+381075,67,498,GOOD,
+381075,499,537,NOTSET,
+381076,1,17,NOTSET,
+381078,1,335,GOOD,
+381078,336,343,NOTSET,
+381079,1,398,GOOD,
+381079,399,406,NOTSET,
+381080,1,337,GOOD,
+381080,338,393,NOTSET,
+381113,1,305,GOOD,
+381113,306,332,BAD,LS 306-332: L1T is ok. High L1T deadtime likely due to ES FED. 
+381113,333,337,GOOD,
+381114,1,459,GOOD,
+381114,460,467,NOTSET,
+381115,1,1317,GOOD,
+381115,1318,1341,NOTSET,
+381147,1,26,NOTSET,
+381147,27,212,GOOD,
+381147,213,231,BAD,LS 213-224: 100% L1T deadtime due to backpressure from Tracker FED
+381148,1,108,GOOD,
+381148,109,112,BAD,"LS 109-112: High L1T deadtime due to backpressure from Tracker.
+LS 201-204: High L1T deadtime due to backpressure from CSC."
+381148,113,200,GOOD,
+381148,201,204,BAD,"LS 109-112: High L1T deadtime due to backpressure from Tracker.
+LS 201-204: High L1T deadtime due to backpressure from CSC."
+381148,205,292,GOOD,
+381149,1,140,GOOD,
+381150,1,51,GOOD,
+381151,1,860,GOOD,
+381152,1,223,GOOD,
+381164,1,1181,GOOD,
+381164,1182,1206,BAD,LS 1182 - 1206: High L1T deadtime due to tracker. Elog: http://cmsonline.cern.ch/cms-elog/1217175
+381164,1207,1233,GOOD,
+381189,1,37,GOOD,No physically meaningful LS
+381190,1,1105,GOOD,
+381191,1,1137,GOOD,
+381199,1,228,GOOD,
+381212,1,430,GOOD,
+381277,1,14,NOTSET,
+381286,1,769,GOOD,
+381290,1,22,NOTSET,
+381291,1,36,NOTSET,
+381292,1,41,NOTSET,
+381294,1,29,NOTSET,
+381298,1,58,NOTSET,
+381304,1,56,NOTSET,
+381309,1,486,GOOD,
+381309,487,506,NOTSET,
+381338,1,36,NOTSET,
+381341,1,73,NOTSET,
+381358,1,58,GOOD,Only LS 32-33 are physically meaningful with stable beams
+381364,1,464,GOOD,LS 350-450: Frequent spikes in L1T deadtime due to pixel HV drops throttled trigger 
+381365,1,624,GOOD,
+381371,1,247,GOOD,
+381379,1,878,GOOD,
+381380,1,1389,GOOD,
+381384,1,3545,GOOD,
+381417,1,1836,GOOD,
+381443,1,1645,GOOD,
+381458,1,71,NOTSET,
+381465,1,29,NOTSET,
+381477,1,341,GOOD,
+381478,1,15,GOOD,
+381479,1,440,GOOD,
+381480,1,1331,GOOD,
+381484,1,1377,GOOD,
+381499,1,236,GOOD,
+381500,1,136,GOOD,
+381515,1,554,GOOD,
+381516,1,1696,GOOD,
+381543,1,519,GOOD,
+381543,520,545,BAD,LS 520-545: High L1T deadtime due to tracker FED soft errors throlled trigger.
+381543,546,551,GOOD,
+381544,1,9,BAD,LS 1-9: High L1T deadtime due to tracker FED soft errors throlled trigger.
+381544,10,2276,GOOD,
+381594,1,1036,GOOD,
+382209,1,149,NOTSET,
+382213,1,200,GOOD,
+382213,201,231,BAD,LS 201-237: L1_MinimumBiasHF0_AND_BptxAND rate jumped to 86 kHz. L1 Object efficiency have no visible effect.
+382213,232,738,GOOD,
+382229,1,333,GOOD,
+382250,1,943,GOOD,
+382251,1,397,BAD,"BAD for physics until 381, don't exist in plots from 382 to 397"
+382255,1,137,GOOD,
+382256,1,114,GOOD,
+382257,1,78,GOOD,
+382258,1,1161,GOOD,
+382259,1,14,BAD,100% dead time
+382260,1,25,BAD,100% Dead time
+382261,1,14,BAD,100% deadtime
+382262,1,297,GOOD,
+382298,1,102,GOOD,
+382298,103,194,BAD,LS 103-194: High L1T deadtime due to the communication between ES FED  564 and DAQ
+382298,195,200,GOOD,
+382299,1,817,GOOD,
+382300,1,1211,GOOD,
+382313,1,420,GOOD,
+382314,1,306,GOOD,
+382328,1,131,GOOD,
+382329,1,177,GOOD,
+382343,1,2253,GOOD,
+382344,1,319,GOOD,
+382344,320,324,BAD,"LS 320-324, 361-363: High L1T deadtime due to Tracker soft error causing backpressure on DAQ. "
+382344,325,360,GOOD,
+382344,361,363,BAD,"LS 320-324, 361-363: High L1T deadtime due to Tracker soft error causing backpressure on DAQ. "
+382344,364,387,GOOD,
+382504,1,420,GOOD,
+382568,1,462,GOOD,
+382580,1,1806,GOOD,
+382594,1,1434,GOOD,
+382595,1,932,GOOD,
+382617,1,762,GOOD,
+382626,1,460,GOOD,
+382649,1,522,GOOD,
+382650,1,255,GOOD,
+382654,1,1683,GOOD,
+382655,1,403,GOOD,
+382656,1,425,GOOD,
+382679,1,132,GOOD,
+382684,1,1199,GOOD,
+382685,1,499,GOOD,
+382686,1,163,GOOD,
+382725,1,416,GOOD,
+382729,1,108,GOOD,
+382730,1,73,GOOD,
+382749,1,49,GOOD,CSC and HCAL excluded from DAQ
+382750,1,544,GOOD,
+382751,1,2,BAD,LS 1-2: High L1T deadtime due to tracker FED blocking DAQ
+382751,3,6,NOTSET,
+382752,1,758,GOOD,
+382769,1,1575,GOOD,
+382770,1,628,GOOD,
+382791,1,132,GOOD,
+382791,133,141,BAD,LS 133-141: 100% L1T deadtime due to ECAL FED blocking DAQ
+382791,142,144,GOOD,
+382792,1,95,GOOD,
+382794,1,23,GOOD,
+382795,1,510,GOOD,
+382799,1,661,GOOD,
+382810,1,79,GOOD,
+382810,80,85,BAD,LS 80-85: 100% L1T deadtime due to PIXEL FED blocking DAQ
+382810,86,119,GOOD,
+382811,1,421,GOOD,
+382830,1,135,GOOD,
+382834,1,861,GOOD,No physically meaningful lumisections
+382856,1,481,GOOD,
+382878,1,909,GOOD,
+382913,1,2399,GOOD,
+382921,1,1313,GOOD,
+382922,1,93,GOOD,
+382923,1,14,GOOD,
+382924,1,274,GOOD,
+382937,1,41,GOOD,Not physically meaningful
+382937,42,514,GOOD,
+382937,515,532,GOOD,Not physically meaningful
+382960,1,627,GOOD,
+383028,1,40,GOOD,not meaningful (no physics)
+383028,41,130,GOOD,
+383028,131,144,GOOD,not meaningful (no physics)
+383033,1,34,GOOD,No physically meaningful LS
+383034,1,667,GOOD,
+383034,668,677,GOOD,not meaningful for physics
+383035,1,3,BAD,LS 1-3: 100% L1T deadtime due to Tracker blocking DAQ
+383035,4,8,GOOD,
+383036,1,109,GOOD,
+383134,1,202,GOOD,
+383148,1,34,GOOD,not meaningful for physics
+383148,35,573,GOOD,
+383148,574,599,GOOD,not meaningful for physics
+383153,1,29,GOOD,Not meaningful for physics
+383153,30,183,GOOD,
+383153,184,225,GOOD,LS 184-225: Large fluctuating L1T deadtime around 70% due to CTPPS backpressure  on DAQ
+383153,226,233,GOOD,
+383154,1,8,BAD,LS 1-8: Large fluctuating L1T deadtime between 1-80% due to Pixel backpressure  on DAQ
+383154,9,25,GOOD,
+383155,1,1857,GOOD,
+383155,1858,1891,GOOD,Not physically meaningfull
+383162,1,1586,GOOD,
+383163,1,628,GOOD,
+383173,1,996,GOOD,
+383174,1,1033,GOOD,No occupancy in one of CSC ME-1b sector causing 10% drop in L1T Muon efficiency.
+383175,1,197,GOOD,No occupancy in one of CSC ME-1b sector causing 10% drop in L1T Muon efficiency.
+383247,1,167,GOOD,
+383254,1,1265,GOOD,
+383255,1,958,GOOD,
+383275,1,216,GOOD,
+383276,1,305,GOOD,
+383277,1,706,GOOD,
+383323,1,1315,GOOD,
+383324,1,40,GOOD,No Rate vs Plots - not clear why. Certifying based on DQM/overal rate.
+383325,1,6,GOOD,Only 2 LS with CMS active
+383326,1,526,GOOD,No Rate vs PU plots
+383327,1,68,GOOD,No Rate vs PU plots
+383328,1,34,NOTSET,
+383331,1,122,GOOD,No Rate vs PU plots
+383332,1,13,GOOD,
+383363,1,774,GOOD,
+383364,1,12,NOTSET,
+383365,1,62,GOOD,
+383366,1,35,GOOD,
+383367,1,262,GOOD,
+383368,1,1078,GOOD,
+383377,1,361,GOOD,
+383417,1,817,GOOD,
+383418,1,955,GOOD,
+383447,1,508,GOOD,
+383448,1,468,GOOD,
+383449,1,1288,GOOD,
+383467,1,215,GOOD,
+383468,1,2186,GOOD,
+383485,1,113,GOOD,
+383486,1,131,GOOD,
+383487,1,2136,GOOD,
+383496,1,216,GOOD,
+383512,1,1843,GOOD,
+383513,1,56,NOTSET,
+383514,1,217,GOOD,
+383536,1,200,GOOD,
+383537,1,81,GOOD,
+383538,1,11,BAD,ECAL configuration problem -> High L1T deadtime
+383539,1,9,BAD,ECAL configuration problem -> High L1T deadtime
+383540,1,7,BAD,ECAL configuration problem -> High L1T deadtime
+383541,1,368,GOOD,
+383628,1,28,GOOD,No Physically meaningful LS (All red)
+383629,1,196,GOOD,
+383630,1,295,GOOD,
+383630,296,301,BAD,"LS 296 - 301: High L1T deadtime, might be from ECAL soft error recovery causing backpressure on DAQ and L1T."
+383630,302,311,GOOD,
+383631,1,1694,GOOD,
+383631,1695,1715,NOTSET,
+383647,1,151,GOOD,
+383648,1,236,GOOD,
+383649,1,347,GOOD,
+383650,1,66,GOOD,
+383661,1,149,GOOD,
+383662,1,199,GOOD,
+383669,1,673,GOOD,
+383687,1,522,GOOD,
+383692,1,895,GOOD,
+383693,1,155,GOOD,
+383693,156,171,BAD,LS 156-171: ES blocking Trigger causing large fluctuations in L1T deadtime.
+383693,172,177,GOOD,
+383694,1,30,GOOD,
+383694,31,34,BAD,LS 31-34: ES blocking Trigger causing large fluctuations in L1T deadtime.
+383694,35,39,GOOD,
+383695,1,774,GOOD,
+383712,1,1665,GOOD,
+383723,1,98,GOOD,
+383724,1,234,GOOD,
+383740,1,720,GOOD,
+383741,1,592,GOOD,
+383742,1,44,NOTSET,
+383743,1,57,GOOD,
+383756,1,1393,GOOD,
+383756,1394,1445,BAD,LS 1394 - 1445: Hot tower in HCAL causing L1_Jets seeds pre-deadtime rate shoots to 10MHz and 100% L1T deadtime. L1T is ok. Elog: http://cmsonline.cern.ch/cms-elog/1227250
+383756,1446,1456,GOOD,
+383757,1,19,BAD,99% deadtime
+383758,1,139,GOOD,
+383767,1,1619,GOOD,
+383779,1,255,GOOD,
+383811,1,79,GOOD,
+383812,1,347,GOOD,
+383813,1,121,GOOD,
+383814,1,1267,GOOD,
+383830,1,160,GOOD,
+383831,1,14,NOTSET,
+383832,1,414,GOOD,
+383833,1,181,GOOD,
+383834,1,516,GOOD,
+383854,1,1130,GOOD,
+383855,1,944,GOOD,
+383900,1,81,GOOD,
+383907,1,658,GOOD,
+383908,1,54,GOOD,
+383948,1,918,GOOD,
+383949,1,954,GOOD,
+383996,1,2264,GOOD,
+384014,1,463,GOOD,
+384014,464,479,NOTSET,
+384029,1,174,GOOD,
+384029,175,180,BAD,"LS 175 - 180: High L1T deadtime due to Tracker FED throttled DAQ and trigger. 
+"
+384029,181,485,GOOD,
+384029,486,491,BAD,LS 486 - 491: Muon seeds predeadtime rates shoot 5x.  Issue with DT subpart. Elog: http://cmsonline.cern.ch/cms-elog/1228311
+384029,492,509,GOOD,
+384030,1,13,BAD,"High Deadtime (>97%, total LS: 3)"
+384031,1,179,BAD,DT out of DAQ. No muons in barrel.
+384032,1,84,GOOD,Hole in muon occupancy in 0.7 < eta < 1 and -0.2 < phi < 1.2 (OMTF) due to the corresponding DT chambers turned off. Elog: http://cmsonline.cern.ch/cms-elog/1228591
+384033,1,22,GOOD,
+384034,1,9,BAD,High Deadtime 97.51
+384035,1,356,GOOD,Hole in muon occupancy in 0.7 < eta < 1 and -0.2 < phi < 1.2 (OMTF) due to the corresponding DT chambers turned off. Elog: http://cmsonline.cern.ch/cms-elog/1228591
+384036,1,243,GOOD,Hole in muon occupancy in 0.7 < eta < 1 and -0.2 < phi < 1.2 (OMTF) due to the corresponding DT chambers turned off. Elog: http://cmsonline.cern.ch/cms-elog/1228591
+384036,244,329,BAD,L1A: 0Hz (Beam Unstable/ Absent) 
+384052,1,2207,GOOD,
+384069,1,1261,GOOD,
+384070,1,768,GOOD,
+384071,1,310,GOOD,
+384124,1,113,GOOD,
+384126,1,29,GOOD,L1T deadtime 30-40%
+384127,1,26,GOOD,
+384128,1,1630,GOOD,
+384187,1,424,GOOD,
+384188,1,1705,GOOD,
+384202,1,1798,GOOD,
+384203,1,16,GOOD,
+384204,1,239,GOOD,
+384209,1,905,GOOD,
+384231,1,45,NOTSET,
+384238,1,572,GOOD,
+384239,1,1394,GOOD,
+384243,1,106,GOOD,
+384244,1,204,GOOD,
+384264,1,1011,GOOD,
+384265,1,445,GOOD,
+384266,1,702,GOOD,TRACKER OUT (No physically meaningful LS)
+384272,1,541,GOOD,TRACKER OUT (No physically meaningful LS)
+384273,1,118,GOOD,TRACKER OUT (No physically meaningful LS)
+384276,1,939,GOOD,TRACKER OUT (No physically meaningful LS)
+384277,1,77,GOOD,TRACKER OUT (No physically meaningful LS)
+384289,1,17,NOTSET,
+384290,1,225,GOOD,Info: Tracker not upto mark from the previous fill but not that serious
+384290,226,239,GOOD,
+384291,1,1707,GOOD,
+384318,1,100,GOOD,LS 61-66 Beam Unstabe/Absent
+384322,1,747,GOOD,
+384323,1,467,GOOD,
+384331,1,623,GOOD,
+384332,1,577,GOOD,
+384377,1,434,GOOD,
+384378,1,268,GOOD,
+384380,1,71,GOOD,
+384382,1,291,GOOD,
+384383,1,1667,GOOD,
+384406,1,656,GOOD,636-643: Beam UNSTABLE/ABSENT
+384413,1,2003,GOOD,
+384445,1,54,GOOD,"No Physically meaningful LS (All Physics LS Red, total: 48)"
+384446,1,286,GOOD,248-274: BEAM UNSTABLE/ABSENT
+384464,1,317,GOOD,288-297: BEAM UNSTABLE/ABSENT
+384468,1,1988,GOOD,
+384485,1,144,GOOD,
+384486,1,43,GOOD,
+384487,1,39,GOOD,
+384488,1,14,BAD,High Deadtime (Total 4 LS)
+384489,1,34,GOOD,
+384490,1,40,GOOD,
+384491,1,39,GOOD,
+384492,1,1634,GOOD,
+384565,1,1773,GOOD,
+384579,1,584,GOOD,
+384591,1,236,GOOD,
+384592,1,12,NOTSET,
+384593,1,157,GOOD,
+384610,1,472,GOOD,
+384614,1,1304,GOOD,
+384638,1,512,GOOD,
+384638,513,565,GOOD,"LS 513 - 565: >35% L1T deadtime due to stuck Tracker FED. L1T marking the LSs bad as to be on cautious side. L1T can mark those LSs good if Tracker finds the data being good.
+Elog: http://cmsonline.cern.ch/cms-elog/1231175
+
+Tracker confirmed data quality being good for them. So L1T marked those LS 513 - 565 as good"
+384638,566,575,GOOD,
+384644,1,1092,GOOD,
+384753,1,406,NOTSET,
+384815,1,51,NOTSET,
+384858,1,58,NOTSET,
+384880,1,101,NOTSET,
+384930,1,65,BAD,CSC out of run
+384933,1,631,GOOD,
+384934,1,4,GOOD,Only 3 few useful LS 
+384934,5,13,BAD,LS 5-13: High L1T deadtime due to Tracker FED throttling DAQ awnd trigger
+384934,14,22,GOOD,Only 3 few useful LS 
+384935,1,1349,GOOD,
+384950,1,214,GOOD,
+384951,1,985,GOOD,
+384963,1,2169,GOOD,
+384981,1,2159,GOOD,
+385012,1,360,GOOD,
+385016,1,850,GOOD,
+385094,1,1018,GOOD,
+385100,1,76,GOOD,
+385127,1,2097,GOOD,
+385134,1,367,GOOD,
+385142,1,2001,GOOD,
+385152,1,1205,GOOD,
+385153,1,918,GOOD,
+385168,1,2148,GOOD,
+385178,1,584,GOOD,
+385194,1,1455,GOOD,
+385260,1,595,GOOD,
+385281,1,1432,GOOD,
+385282,1,58,GOOD,
+385284,1,133,GOOD,
+385284,134,164,BAD,LS 134-164: 100% L1T deadtime due to Tracker soft error blocking DAQ.
+385285,1,318,GOOD,
+385286,1,1463,GOOD,
+385286,1464,1473,NOTSET,
+385311,1,137,GOOD,
+385312,1,461,GOOD,
+385324,1,1887,GOOD,
+385324,1888,1897,NOTSET,
+385354,1,841,GOOD,
+385355,1,1012,GOOD,
+385383,1,472,GOOD,
+385384,1,16,NOTSET,
+385385,1,13,NOTSET,
+385386,1,19,GOOD,
+385386,20,30,BAD,"LS 20 - 30:MuonOnly prescale column. But 100% L1T deadtime, due to DAQ throttled due to HCAL issue."
+385386,31,37,GOOD,
+385387,1,438,GOOD,
+385390,1,1693,GOOD,
+385391,1,590,GOOD,
+385408,1,457,GOOD,
+385415,1,568,GOOD,
+385422,1,32,NOTSET,
+385422,33,1150,GOOD,"Physically meaningful LS: 33-1150
+Ls: >1143, Low L1Rate, Dt > 99%, Tracker FED 143 got stuck "
+385422,1151,1160,NOTSET,
+385423,1,400,GOOD,
+385424,1,669,GOOD,"Physically meaningful LS: 1-636
+LS: 1-17, Unstable L1Rate, Pixel subsystem soft_error recovery"
+385437,1,848,GOOD,"Physically meaningful LS: 38-819
+LS: 624-649, unstable L1Rate,  ECAL and CTPPS subsystem soft_error recovery 
+LS: 801-805, unstable rate, Pixel subsystem soft_error recovery"
+385443,1,1607,GOOD,"Physically meaningful LS: 11-1565, 1581-1596"
+385444,1,154,GOOD,Physically meaningful LS: 1-156
+385444,155,168,BAD,"Comments on L1Rate:   LS: > 154 L1 rate 0, some problem in pixel"
+385447,1,242,GOOD,Physically meaningful LS: 1-172
+385474,1,778,GOOD,Physically meaningful LS: 30-761
+385478,1,683,GOOD,"Physically meaningful LS: 32 - 642
+LS: >643, Low L1Rate and DT>50%."
+385479,1,12,BAD,Short run with no physicially meaningful LS
+385480,1,15,GOOD,physically meaningful LS 1-6
+385481,1,121,GOOD,Physically meaningful LS: 1-104
+385483,1,30,GOOD,Physically meaningful LS: 1-22
+385484,1,50,GOOD,Physically meaningful LS: 1-19
+385511,1,146,GOOD,Physically meaningful LS: 35-138
+385512,1,33,GOOD,Physically meaningful LS: 1-23
+385513,1,30,GOOD,Physically meaningful LS: 1-20
+385514,1,40,GOOD,Physically meaningful LS: 1-26
+385515,1,1662,GOOD,
+385532,1,55,NOTSET,
+385567,1,391,GOOD,
+385568,1,270,GOOD,Physically meaningful LS: 1-258
+385589,1,249,GOOD,Physically meaningful LS: 35-244
+385590,1,10,NOTSET,
+385591,1,23,GOOD,High DT but good Run
+385592,1,55,GOOD,
+385598,1,27,BAD,"Short run, no physically meaningful LS"
+385600,1,97,BAD,"No physically meaningful LS, Bad run"
+385602,1,46,BAD,"No physically meaningful LS, Bad run"
+385604,1,1104,GOOD,
+385606,1,705,GOOD,Physically meaningful LS: 1-643
+385618,1,204,GOOD,
+385619,1,107,GOOD,Physically meaningful LS: 1-98
+385620,1,1804,GOOD,Physically meaningful LS: 1-1798
+385620,1805,1828,NOTSET,
+385697,1,47,GOOD,
+385712,1,501,GOOD,Physically meaningful LS: 24-514
+385712,502,514,BAD,"The high DT is related to tracker, if tracker thinks the issue is okay then it can be considered good even for L1T."
+385712,515,522,GOOD,Physically meaningful LS: 24-514
+385713,1,635,GOOD,Physically meaningful LS: 1-623
+385713,636,653,NOTSET,
+385727,1,540,GOOD,Physically meaningful LS: 29-546
+385727,541,570,BAD," LS: > 541, L1Rate zero, DT 100%, PIXEL FED 1200 was sending bad data."
+385728,1,1129,GOOD,Physically meaningful LS: 1-1114
+385738,1,1732,GOOD,Physically meaningful LS: 32-1738
+385738,1733,1747,BAD,"LS: >=1733, L1Rate zero and DT 100%,"
+385739,1,464,GOOD,
+385754,1,156,GOOD,Physically meaningful LS: 31-136
+385764,1,2276,GOOD,
+385799,1,35,GOOD,
+385801,1,136,GOOD,
+385836,1,180,GOOD,Physically Meaningful LS: 33-172
+385837,1,29,BAD,~100% DT due to problem in ECAL
+385838,1,22,BAD,~100% DT due to problem in ECAL
+385839,1,21,BAD,~100% DT due to problem in ECAL
+385840,1,28,BAD,~100% DT due to problem in ECAL
+385841,1,105,GOOD,
+385842,1,1974,GOOD,
+385863,1,81,GOOD,
+385882,1,153,GOOD,
+385883,1,60,BAD,Downtime caused by TRACKER.
+385884,1,8,BAD,Downtime caused by TRACKER.
+385885,1,28,NOTSET,
+385887,1,10,GOOD,
+385888,1,168,GOOD,
+385888,169,234,BAD,LS 169 - 225: >85% L1T deadtime due to likely a tracker issue blocking DAQ.
+385889,1,1662,GOOD,
+385908,1,901,GOOD,
+385915,1,657,GOOD,
+385933,1,215,GOOD,
+385934,1,1180,GOOD,
+385934,1181,1226,BAD,"LS 1181 - 1226: HCAL hot tower in (iEta, iPhi)=(-16 to -1, 20) in LS 1181-1183 causing pre-deadtime rate spiked to 30 MHz. The HCAL spike throttled DAQ which took up to LS 1226 to get back to normal operation. Hence marking both L1TMu and L1TCalo as BAD. However no issue with L1T."
+385934,1227,1325,GOOD,
+385956,1,79,NOTSET,
+385957,1,60,NOTSET,
+385958,1,323,NOTSET,
+385972,1,93,NOTSET,
+385976,1,251,NOTSET,
+385986,1,2067,GOOD,
+386006,1,32,GOOD,Note: RPC OUT
+386008,1,67,GOOD,Note: RPC OUT
+386010,1,938,GOOD,
+386025,1,1931,GOOD,
+386047,1,429,GOOD,Note: Drift Tubes OUT
+386071,1,1142,GOOD,DT OUT - doing PU scans.
+386119,1,55,NOTSET,
+386211,1,34,NOTSET,
+386279,1,275,GOOD,
+386285,1,257,GOOD,
+386308,1,192,GOOD,
+386313,1,120,GOOD,
+386319,1,925,GOOD,
+386478,1,435,GOOD,
+386505,1,337,GOOD,
+386508,1,15,NOTSET,No physics data in this run.
+386509,1,1050,GOOD,
+386543,1,70,NOTSET,
+386553,1,918,GOOD,
+386554,1,1398,GOOD,
+386592,1,180,GOOD,
+386592,181,200,BAD,Tracker FED problem 50% deadtime
+386592,201,482,GOOD,
+386593,1,653,GOOD,
+386593,654,664,BAD,"Tracker FED stuck, 100% deadtime"
+386593,665,688,GOOD,
+386594,1,884,GOOD,
+386604,1,2048,GOOD,
+386605,1,164,GOOD,
+386614,1,784,GOOD,
+386615,1,44,GOOD,
+386616,1,133,GOOD,
+386617,1,74,GOOD,
+386618,1,1097,GOOD,
+386629,1,99,GOOD,
+386630,1,51,GOOD,
+386640,1,1197,GOOD,
+386642,1,765,GOOD,
+386661,1,494,GOOD,
+386668,1,394,GOOD,
+386672,1,164,GOOD,
+386673,1,1007,GOOD,
+386679,1,396,GOOD,
+386693,1,192,GOOD,
+386694,1,1354,GOOD,
+386702,1,264,GOOD,
+386703,1,632,GOOD,
+386704,1,1106,GOOD,
+386705,1,198,GOOD,
+386749,1,242,GOOD,
+386753,1,1349,GOOD,
+386753,1350,1361,NOTSET,
+386764,1,274,GOOD,
+386764,275,278,NOTSET,
+386795,1,144,GOOD,
+386801,1,118,GOOD,
+386802,1,24,GOOD,
+386803,1,20,GOOD,
+386804,1,23,GOOD,
+386805,1,23,GOOD,
+386806,1,23,GOOD,
+386807,1,26,GOOD,
+386807,27,48,NOTSET,
+386809,1,8,BAD,All LS high deadtime
+386810,1,18,BAD,All LS have high deadtime
+386811,1,26,GOOD,
+386812,1,21,GOOD,
+386813,1,20,GOOD,
+386814,1,270,GOOD,
+386814,271,298,NOTSET,
+386851,1,38,NOTSET,
+386851,39,439,GOOD,
+386851,440,446,NOTSET,
+386852,1,523,GOOD,Just Resolution plots have considerable difference with the reference run
+386852,524,537,NOTSET,
+386853,1,77,GOOD,"Just Resolution plots have considerable difference with the reference run, https://cmsweb.cern.ch/dqm/offline/session/y9p7a1f8"
+386853,78,82,NOTSET,
+386854,1,558,GOOD,Just Resolution plots have considerable difference with the reference run (https://cmsweb.cern.ch/dqm/offline/session/u0t5ln9o)
+386854,559,592,NOTSET,
+386863,1,518,GOOD,Just Resolution plots have considerable difference with the reference run (https://cmsweb.cern.ch/dqm/offline/session/9mcgj4ni)
+386863,519,526,NOTSET,
+386864,1,1491,GOOD,Just Resolution plots have considerable difference with the reference run (https://cmsweb.cern.ch/dqm/offline/session/sskpg967)
+386864,1492,1529,NOTSET,
+386872,1,38,NOTSET,
+386872,39,213,GOOD,Just Resolution plots have considerable difference with the reference run (https://cmsweb.cern.ch/dqm/offline/session/2oamxba8)
+386872,214,221,NOTSET,
+386873,1,345,GOOD,"Just Resolution plots have considerable difference with the reference run (https://cmsweb.cern.ch/dqm/offline/session/52ogango)
+"
+386873,346,354,GOOD,Just Resolution plots have considerable difference with the reference run (https://cmsweb.cern.ch/dqm/offline/session/52ogango)
+386873,355,380,NOTSET,
+386885,1,1411,GOOD,
+386885,1412,1424,NOTSET,
+386908,1,810,NOTSET,
+386917,1,602,GOOD,
+386917,603,621,NOTSET,
+386924,1,34,NOTSET,
+386924,35,1825,GOOD,
+386924,1826,1833,NOTSET,
+386925,1,172,GOOD,
+386925,173,254,NOTSET,
+386945,1,32,NOTSET,
+386945,33,851,GOOD,
+386945,852,865,NOTSET,
+386951,1,31,NOTSET,
+386951,32,695,GOOD,
+386951,696,730,NOTSET,
+386974,1,712,NOTSET,
+387343,1,38,NOTSET,
+387474,1,463,GOOD,
+387505,1,26,GOOD,
+387506,1,341,GOOD,
+387515,1,199,GOOD,
+387516,1,19,GOOD,
+387520,1,34,GOOD,
+387521,1,30,GOOD,
+387522,1,938,GOOD,
+387528,1,349,GOOD,
+387568,1,154,GOOD,
+387570,1,294,GOOD,
+387571,1,208,GOOD,
+387574,1,1094,GOOD,
+387590,1,941,GOOD,
+387606,1,120,GOOD,
+387607,1,2558,GOOD,
+387640,1,2607,GOOD,
+387668,1,759,GOOD,
+387669,1,458,GOOD,
+387670,1,750,GOOD,
+387672,1,223,GOOD,
+387693,1,7,GOOD,
+387694,1,8,GOOD,
+387695,1,763,GOOD,
+387696,1,2794,GOOD,
+387707,1,48,GOOD,
+387708,1,125,GOOD,
+387709,1,14,NOTSET,
+387710,1,15,GOOD,
+387711,1,767,GOOD,
+387712,1,14,GOOD,
+387713,1,297,GOOD,
+387714,1,408,GOOD,
+387715,1,13,GOOD,
+387716,1,621,GOOD,
+387721,1,945,GOOD,

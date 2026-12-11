@@ -1,0 +1,14 @@
+{
+  "2024.json": {
+    "url": "https://cms-service-dqmdc.web.cern.ch/CAF/certification/Collisions24/Cert_Collisions2024_378981_386951_Muon.json",
+    "sha256": "7dda94ebdd52a7d04369e5685aaece16ac29c839723a760e58dad179ef9548a6"
+  },
+  "2025.json": {
+    "url": "https://cms-service-dqmdc.web.cern.ch/CAF/certification/Collisions25/Cert_Collisions2025_391658_398903_Muon.json",
+    "sha256": "7d6751f98fa111e2b78970b4281e6f1bd04e9c4e50727def2db95d0930ff9fe1"
+  },
+  "2026.json": {
+    "url": "https://cms-service-dqmdc.web.cern.ch/CAF/certification/Collisions26/Cert_Collisions2026_401624_403937_muon.json",
+    "sha256": "cc8c2aed126b172fcca5ae094dfb4adbe9a7fdc88a7498d8c0f4b4c23b34ddae"
+  }
+}

@@ -1,0 +1,700 @@
+run_number,start,end,status,comment
+378981,1,1121,GOOD,
+378985,1,869,GOOD,
+378993,1,208,GOOD,
+378994,1,34,NOTSET,
+378995,1,33,NOTSET,
+378996,1,31,NOTSET,
+378997,1,31,NOTSET,
+378998,1,31,NOTSET,
+378999,1,32,NOTSET,
+379000,1,32,NOTSET,
+379001,1,31,NOTSET,
+379002,1,7,NOTSET,
+379003,1,34,NOTSET,
+379004,1,33,NOTSET,
+379005,1,31,NOTSET,
+379006,1,27,GOOD,
+379007,1,29,NOTSET,
+379008,1,32,NOTSET,
+379009,1,31,NOTSET,
+379010,1,27,NOTSET,
+379011,1,411,GOOD,
+379012,1,479,GOOD,
+379028,1,605,GOOD,
+379029,1,77,GOOD,
+379030,1,18,NOTSET,
+379031,1,317,GOOD,
+379058,1,881,GOOD,
+379075,1,448,GOOD,
+379154,1,1086,GOOD,
+379238,1,310,GOOD,"here change of conditions from ECAL (EcalPulseShapes, see https://twiki.cern.ch/twiki/bin/viewauth/CMS/AlCaTSGConditionsUpdate#Table_of_manual_updates_in_2024) and HCAL (https://cms-talk.web.cern.ch/t/fast-track-validaton-hlt-express-prompt-new-hcaltpchannelparameter-with-5-gev-veto-threshold/38365) affecting jets (https://tinyurl.com/29map9hc) and MET (https://tinyurl.com/29nan5q8) distributions compared to previous runs (379154 and call 1) as well as muons distributions (https://tinyurl.com/2a7tltdr, https://tinyurl.com/2dp3ns66, https://tinyurl.com/2aqlz2ed ) and photons (https://tinyurl.com/2bsngnhz)"
+379243,1,365,GOOD,"expected changes compared to previous call  runs in jets and met due to change of conditions from ECAL (EcalPulseShapes, see https://twiki.cern.ch/twiki/bin/viewauth/CMS/AlCaTSGConditionsUpdate#Table_of_manual_updates_in_2024) and HCAL (https://cms-talk.web.cern.ch/t/fast-track-validaton-hlt-express-prompt-new-hcaltpchannelparameter-with-5-gev-veto-threshold/38365)."
+379252,1,681,GOOD,"expected changes compared to previous call runs in jets and met due to change of conditions from ECAL (EcalPulseShapes, see https://twiki.cern.ch/twiki/bin/viewauth/CMS/AlCaTSGConditionsUpdate#Table_of_manual_updates_in_2024) and HCAL (https://cms-talk.web.cern.ch/t/fast-track-validaton-hlt-express-prompt-new-hcaltpchannelparameter-with-5-gev-veto-threshold/38365)."
+379253,1,128,GOOD,"expected changes compared to previous call runs in jets and met due to change of conditions from ECAL (EcalPulseShapes, see https://twiki.cern.ch/twiki/bin/viewauth/CMS/AlCaTSGConditionsUpdate#Table_of_manual_updates_in_2024) and HCAL (https://cms-talk.web.cern.ch/t/fast-track-validaton-hlt-express-prompt-new-hcaltpchannelparameter-with-5-gev-veto-threshold/38365)."
+379315,1,321,NOTSET,
+379316,1,253,NOTSET,
+379317,1,13,NOTSET,
+379318,1,111,NOTSET,
+379337,1,227,NOTSET,
+379338,1,207,GOOD,"expected changes compared to previous call runs in jets and met due to change of conditions from ECAL (EcalPulseShapes, see https://twiki.cern.ch/twiki/bin/viewauth/CMS/AlCaTSGConditionsUpdate#Table_of_manual_updates_in_2024) and HCAL (https://cms-talk.web.cern.ch/t/fast-track-validaton-hlt-express-prompt-new-hcaltpchannelparameter-with-5-gev-veto-threshold/38365)."
+379349,1,359,NOTSET,
+379350,1,239,NOTSET,
+379355,1,77,GOOD,"expected changes compared to previous call runs in jets and met due to change of conditions from ECAL (EcalPulseShapes, see https://twiki.cern.ch/twiki/bin/viewauth/CMS/AlCaTSGConditionsUpdate#Table_of_manual_updates_in_2024) and HCAL (https://cms-talk.web.cern.ch/t/fast-track-validaton-hlt-express-prompt-new-hcaltpchannelparameter-with-5-gev-veto-threshold/38365)."
+379356,1,637,NOTSET,
+379357,1,101,NOTSET,
+379367,1,993,NOTSET,
+379380,1,36,NOTSET,
+379382,1,196,NOTSET,
+379385,1,316,NOTSET,
+379387,1,32,NOTSET,
+379388,1,31,NOTSET,
+379389,1,22,NOTSET,
+379390,1,246,NOTSET,
+379391,1,840,NOTSET,
+379415,1,66,GOOD,"expected changes compared to previous call runs in jets and met due to change of conditions from ECAL (EcalPulseShapes, see https://twiki.cern.ch/twiki/bin/viewauth/CMS/AlCaTSGConditionsUpdate#Table_of_manual_updates_in_2024) and HCAL (https://cms-talk.web.cern.ch/t/fast-track-validaton-hlt-express-prompt-new-hcaltpchannelparameter-with-5-gev-veto-threshold/38365). The run is comparable with 379433 with similar PU conditions"
+379416,1,243,GOOD,"expected changes compared to previous call runs in jets and met due to change of conditions from ECAL (EcalPulseShapes, see https://twiki.cern.ch/twiki/bin/viewauth/CMS/AlCaTSGConditionsUpdate#Table_of_manual_updates_in_2024) and HCAL (https://cms-talk.web.cern.ch/t/fast-track-validaton-hlt-express-prompt-new-hcaltpchannelparameter-with-5-gev-veto-threshold/38365)."
+379420,1,497,GOOD,
+379420,498,498,BAD,"
+Not expected bump in MET Significance (https://tinyurl.com/2ah6cdjr) compared to runs after change of conditions from ECAL (EcalPulseShapes, see https://twiki.cern.ch/twiki/bin/viewauth/CMS/AlCaTSGConditionsUpdate#Table_of_manual_updates_in_2024) and HCAL (https://cms-talk.web.cern.ch/t/fast-track-validaton-hlt-express-prompt-new-hcaltpchannelparameter-with-5-gev-veto-threshold/38365). BAD lumisection at 498, checked with per-LS check and compatible with spike in single jet (https://cmsoms.cern.ch/cms/triggers/l1_algocms_run=379420&cms_l1_bit=307&cms_l1_bit_name=L1_SingleJet90) and EG (https://cmsoms.cern.ch/cms/triggers/l1_algo?cms_run=379420&cms_l1_bit=183&cms_l1_bit_name=L1_SingleIsoEG24er2p1) trigger rates. To be followed up if hot tower from HCAL or ECAL"
+379420,499,572,GOOD,
+379425,1,250,GOOD,"expected changes compared to previous call runs in jets and met due to change of conditions from ECAL (EcalPulseShapes, see https://twiki.cern.ch/twiki/bin/viewauth/CMS/AlCaTSGConditionsUpdate#Table_of_manual_updates_in_2024) and HCAL (https://cms-talk.web.cern.ch/t/fast-track-validaton-hlt-express-prompt-new-hcaltpchannelparameter-with-5-gev-veto-threshold/38365)."
+379433,1,86,GOOD,"expected changes compared to previous call runs in jets and met due to change of conditions from ECAL (EcalPulseShapes, see https://twiki.cern.ch/twiki/bin/viewauth/CMS/AlCaTSGConditionsUpdate#Table_of_manual_updates_in_2024) and HCAL (https://cms-talk.web.cern.ch/t/fast-track-validaton-hlt-express-prompt-new-hcaltpchannelparameter-with-5-gev-veto-threshold/38365)."
+379442,1,324,GOOD,"expected changes compared to previous call runs in jets and met due to change of conditions from ECAL (EcalPulseShapes, see https://twiki.cern.ch/twiki/bin/viewauth/CMS/AlCaTSGConditionsUpdate#Table_of_manual_updates_in_2024) and HCAL (https://cms-talk.web.cern.ch/t/fast-track-validaton-hlt-express-prompt-new-hcaltpchannelparameter-with-5-gev-veto-threshold/38365)."
+379454,1,552,GOOD,"expected changes compared to previous call runs in jets and met due to change of conditions from ECAL (EcalPulseShapes, see https://twiki.cern.ch/twiki/bin/viewauth/CMS/AlCaTSGConditionsUpdate#Table_of_manual_updates_in_2024) and HCAL (https://cms-talk.web.cern.ch/t/fast-track-validaton-hlt-express-prompt-new-hcaltpchannelparameter-with-5-gev-veto-threshold/38365)."
+379456,1,1227,GOOD,"expected changes compared to previous call runs in jets and met due to change of conditions from ECAL (EcalPulseShapes, see https://twiki.cern.ch/twiki/bin/viewauth/CMS/AlCaTSGConditionsUpdate#Table_of_manual_updates_in_2024) and HCAL (https://cms-talk.web.cern.ch/t/fast-track-validaton-hlt-express-prompt-new-hcaltpchannelparameter-with-5-gev-veto-threshold/38365)."
+379470,1,826,GOOD,"expected changes compared to previous call runs in jets and met due to change of conditions from ECAL (EcalPulseShapes, see https://twiki.cern.ch/twiki/bin/viewauth/CMS/AlCaTSGConditionsUpdate#Table_of_manual_updates_in_2024) and HCAL (https://cms-talk.web.cern.ch/t/fast-track-validaton-hlt-express-prompt-new-hcaltpchannelparameter-with-5-gev-veto-threshold/38365)."
+379530,1,656,GOOD,"compatible with runs in call 2 after HCAL and ECAL changes of conditions, flagged as GOOD "
+379613,1,172,GOOD,"compatible with runs in call 2 after HCAL and ECAL changes of conditions, flagged as GOOD"
+379614,1,8,NOTSET,
+379615,1,12,NOTSET,
+379616,1,10,GOOD,"compatible with runs in call 2 after HCAL and ECAL changes of conditions, flagged as GOOD"
+379617,1,670,GOOD,"compatible with runs in call 2 after HCAL and ECAL changes of conditions, flagged as GOOD"
+379618,1,371,GOOD,"compatible with runs in call 2 after HCAL and ECAL changes of conditions, flagged as GOOD"
+379619,1,97,NOTSET,
+379660,1,1574,GOOD,"compatible with runs in call 2 after HCAL and ECAL changes of conditions, flagged as GOOD"
+379661,1,1027,GOOD,"compatible with runs in call 2 after HCAL and ECAL changes of conditions, flagged as GOOD"
+379729,1,1641,GOOD,"compatible with runs in call 2 after HCAL and ECAL changes of conditions, flagged as GOOD"
+379765,1,1747,GOOD,"compatible with runs in call 2 after HCAL and ECAL changes of conditions, flagged as GOOD"
+379766,1,16,NOTSET,
+379774,1,305,GOOD,"compatible with runs in call 2 after HCAL and ECAL changes of conditions, flagged as GOOD"
+379866,1,1404,GOOD,"compatible with runs in call 2 after HCAL and ECAL changes of conditions, flagged as GOOD"
+379984,1,1001,GOOD,"compatible with runs in call 2 after HCAL and ECAL changes of conditions, flagged as GOOD "
+380001,1,767,GOOD,"compatible with runs in call 2 after HCAL and ECAL changes of conditions, flagged as GOOD "
+380005,1,1113,GOOD,"compatible with runs in call 2 after HCAL and ECAL changes of conditions, flagged as GOOD "
+380006,1,6,NOTSET,
+380007,1,167,GOOD,"compatible with runs in call 2 after HCAL and ECAL changes of conditions, flagged as GOOD "
+380029,1,125,GOOD,"compatible with runs in call 2 after HCAL and ECAL changes of conditions, flagged as GOOD "
+380030,1,389,GOOD,"compatible with runs in call 2 after HCAL and ECAL changes of conditions, flagged as GOOD "
+380031,1,14,NOTSET,
+380032,1,175,GOOD,"compatible with runs in call 2 after HCAL and ECAL changes of conditions, flagged as GOOD "
+380033,1,94,GOOD,"compatible with runs in call 2 after HCAL and ECAL changes of conditions, flagged as GOOD "
+380043,1,1082,GOOD,"compatible with runs in call 2 after HCAL and ECAL changes of conditions, flagged as GOOD "
+380049,1,913,GOOD,"compatible with runs in call 2 after HCAL and ECAL changes of conditions, flagged as GOOD"
+380050,1,9,NOTSET,
+380051,1,747,GOOD,"compatible with runs in call 2 after HCAL and ECAL changes of conditions, flagged as GOOD"
+380052,1,32,GOOD,"compatible with runs in call 2 after HCAL and ECAL changes of conditions, flagged as GOOD"
+380053,1,148,GOOD,"compatible with runs in call 2 after HCAL and ECAL changes of conditions, flagged as GOOD"
+380056,1,199,GOOD,"compatible with runs in call 2 after HCAL and ECAL changes of conditions, flagged as GOOD"
+380066,1,630,GOOD,"compatible with runs in call 2 after HCAL and ECAL changes of conditions, flagged as GOOD"
+380074,1,1393,GOOD,"compatible with runs in call 2 after HCAL and ECAL changes of conditions, flagged as GOOD"
+380115,1,1855,GOOD,"Compatible with runs in call 2 after HCAL and ECAL changes of conditions, flagged as GOOD"
+380126,1,1000,GOOD,
+380127,1,545,GOOD,
+380128,1,404,GOOD,
+380129,1,92,BAD,No entries in JetMET histograms likely because there were no tracks
+380194,1,14,NOTSET,
+380195,1,86,BAD,"Slight MET bump observed, in LS 1-86."
+380195,87,177,GOOD,
+380196,1,12,BAD,HCAL excluded
+380197,1,390,GOOD,
+380235,1,295,GOOD,
+380236,1,85,GOOD,
+380237,1,47,BAD,This run is marked BAD by trk POG due a pixel failure resulting in track phi hole. This effect can be observed at PF level and has an impact on jet eta and phi distribution; an impact on MET is also observed as well.  
+380238,1,59,GOOD,"This run is marked BAD by trk POG due a pixel failure resulting in track phi hole. However the observed impact on jet eta and phi, as well as on MET, distributions looks very marginal."
+380306,1,282,GOOD,
+380307,1,29,GOOD,
+380308,1,44,GOOD,
+380309,1,356,GOOD,
+380310,1,1434,GOOD,
+380346,1,625,GOOD,
+380348,1,355,GOOD,
+380349,1,731,GOOD,
+380360,1,147,GOOD,
+380360,148,148,BAD,"
+Bump in MET tail observed in LS 148"
+380360,149,2011,GOOD,
+380377,1,482,GOOD,
+380384,1,810,GOOD,
+380385,1,1303,GOOD,
+380399,1,561,GOOD,
+380400,1,79,GOOD,
+380401,1,19,BAD,HCAL excluded
+380403,1,318,GOOD,
+380444,1,343,GOOD,
+380446,1,1048,GOOD,
+380447,1,849,GOOD,
+380466,1,616,GOOD,
+380470,1,1945,GOOD,
+380481,1,907,GOOD,
+380513,1,1171,GOOD,
+380514,1,9,NOTSET,
+380515,1,11,NOTSET,
+380516,1,13,GOOD,Low statistics.
+380517,1,81,GOOD,
+380531,1,1067,GOOD,
+380532,1,19,GOOD,
+380533,1,8,NOTSET,
+380534,1,780,GOOD,
+380535,1,26,NOTSET,
+380537,1,72,GOOD,
+380538,1,185,GOOD,
+380564,1,795,GOOD,
+380565,1,23,NOTSET,
+380567,1,1140,GOOD,
+380623,1,431,GOOD,
+380624,1,817,GOOD,
+380625,1,15,GOOD,
+380626,1,24,GOOD,
+380627,1,858,GOOD,
+380647,1,419,GOOD,"Changes observed in jet and MET distributions, consistent with updates in HF response corrections."
+380648,1,150,GOOD,"Changes observed in jet and MET distributions, consistent with updates in HF response corrections."
+380649,1,580,GOOD,"Changes observed in jet and MET distributions, consistent with updates in HF response corrections."
+380878,1,17,NOTSET,
+380883,1,13,NOTSET,
+380933,1,798,GOOD,Vertices distribution shows two bumps likely due to varying pileup https://tinyurl.com/2azyo56o affecting other JetMET plots
+380945,1,253,GOOD,observed discrepancies in Pt_Forward https://tinyurl.com/24p5ouck
+380947,1,841,GOOD,Discrepancies in Pt_Forward https://tinyurl.com/22cvv2wa
+380963,1,979,GOOD,
+381012,1,46,NOTSET,
+381017,1,47,NOTSET,
+381022,1,657,GOOD,
+381053,1,155,GOOD,observed a small bump in METSig https://tinyurl.com/28d8oxdm
+381065,1,849,GOOD,
+381067,1,357,GOOD,
+381068,1,64,BAD,Empty JetMET histograms
+381069,1,313,GOOD,
+381070,1,448,GOOD,
+381075,1,537,GOOD,
+381076,1,17,NOTSET,
+381078,1,343,GOOD,
+381079,1,406,GOOD,
+381080,1,393,GOOD,
+381113,1,337,GOOD,Small discrepancies in METSig https://tinyurl.com/24os4frz
+381114,1,467,GOOD,
+381115,1,1341,GOOD,
+381147,1,231,GOOD,"Small discrepancies in METSig https://tinyurl.com/2b287lrc.
+"
+381148,1,292,GOOD,
+381149,1,140,GOOD,
+381150,1,51,GOOD,
+381151,1,860,GOOD,
+381152,1,223,GOOD,"Small discrepancies in Pt_EndCap https://tinyurl.com/26bfqyuv.
+"
+381164,1,1233,GOOD,
+381189,1,37,NOTSET,
+381190,1,1105,GOOD,
+381191,1,1137,GOOD,
+381199,1,228,GOOD,
+381212,1,430,GOOD,
+381277,1,14,NOTSET,
+381286,1,769,GOOD,
+381304,1,56,NOTSET,
+381309,1,506,GOOD,
+381338,1,36,NOTSET,
+381341,1,73,NOTSET,
+381358,1,58,GOOD,"Low PU and low statistics make it difficult to comment on plots. There are bumps in CaloMET histograms: https://tinyurl.com/256hvrdl. when we look at the MET histogram, we can see extra events at 0.6 and 0.9 GeV: https://tinyurl.com/272punwy"
+381364,1,464,GOOD,"There is a big bump in METPhi_PFChargedHadronsEndCapPlus histogram: https://tinyurl.com/239es38n. In PFCandidate occupancy plots, jets are not filled in EndCap: https://tinyurl.com/22tlwomm "
+381365,1,624,GOOD,
+381371,1,247,GOOD,
+381379,1,878,GOOD,
+381380,1,1389,GOOD,
+381384,1,3545,GOOD,
+381417,1,1836,GOOD,
+381443,1,1645,GOOD,Inefficiency in  [METPhiPhotonsEndcapPlus](https://tinyurl.com/2n3wbptt) this is related with [gammaEndcap_occupancy_](https://tinyurl.com/2hk69etp). Overall  effect is minimal 
+381458,1,71,NOTSET,
+381465,1,29,NOTSET,
+381477,1,341,GOOD,
+381478,1,15,GOOD,
+381479,1,440,GOOD,
+381480,1,1331,GOOD,
+381484,1,1377,GOOD,
+381499,1,236,GOOD,
+381500,1,136,GOOD,
+381515,1,554,GOOD,
+381516,1,1696,GOOD,
+381543,1,551,GOOD,
+381544,1,2276,GOOD,
+381594,1,1036,GOOD,
+382209,1,149,NOTSET,
+382213,1,738,BAD,Plots in MET and Jet are totally different between the Run and Ref. see https://tinyurl.com/256ag8xn
+382229,1,333,GOOD,
+382250,1,943,GOOD,"Bump around  220 GEV disappear in this run https://tinyurl.com/2ge9lqp9 Pt Barrel/EndCap
+I do not see a clear source for the change reported. Overall,  jet fractions, met sig, met eta phi histograms looks good. "
+382251,1,397,NOTSET,
+382255,1,137,GOOD,
+382256,1,114,GOOD,
+382257,1,78,GOOD,
+382258,1,1161,GOOD,
+382259,1,14,NOTSET,
+382260,1,25,NOTSET,
+382261,1,14,NOTSET,
+382262,1,297,GOOD,
+382298,1,200,GOOD,
+382299,1,817,GOOD,
+382300,1,1211,GOOD,
+382313,1,420,GOOD,
+382314,1,306,GOOD,
+382328,1,131,GOOD,
+382329,1,177,GOOD,
+382343,1,2253,GOOD,
+382344,1,387,GOOD,
+382504,1,420,GOOD,
+382568,1,462,GOOD,
+382580,1,1806,GOOD,
+382594,1,1434,GOOD,
+382595,1,932,GOOD,
+382617,1,762,GOOD,
+382626,1,460,GOOD,
+382649,1,522,GOOD,
+382650,1,255,GOOD,
+382654,1,1683,GOOD,
+382655,1,403,GOOD,
+382656,1,425,GOOD,
+382679,1,132,GOOD,
+382684,1,1199,GOOD,
+382685,1,499,GOOD,
+382686,1,163,GOOD,
+382725,1,416,GOOD,
+382729,1,108,GOOD,
+382730,1,73,GOOD,
+382749,1,49,BAD,"Discrepancy in MET distribution, see https://tinyurl.com/253kc5ov"
+382750,1,544,GOOD,
+382751,1,6,GOOD,
+382752,1,758,GOOD,
+382769,1,1575,GOOD,
+382770,1,628,GOOD,
+382791,1,144,GOOD,
+382792,1,95,GOOD,
+382794,1,23,GOOD,
+382795,1,510,GOOD,
+382799,1,661,GOOD,
+382810,1,119,GOOD,
+382811,1,421,GOOD,
+382830,1,135,GOOD,
+382834,1,861,GOOD,
+382856,1,481,GOOD,
+382878,1,909,GOOD,
+382913,1,2399,GOOD,
+382921,1,1313,GOOD,
+382922,1,93,GOOD,
+382923,1,14,NOTSET,
+382924,1,274,GOOD,
+382937,1,532,GOOD,
+382960,1,627,GOOD,
+383028,1,144,GOOD,
+383033,1,34,NOTSET,
+383034,1,677,GOOD,
+383035,1,8,GOOD,
+383036,1,109,GOOD,
+383134,1,202,GOOD,
+383148,1,599,GOOD,The abnormal SUmET shape in the MET collection due to the special filling scheme
+383153,1,233,GOOD,
+383154,1,25,GOOD,
+383155,1,1891,GOOD,
+383162,1,1586,GOOD,
+383163,1,628,GOOD,
+383173,1,996,GOOD,"All the JETs, PF Candidates and MET plots of the pT, eta, phi and chs distributions seem to good agreement with the reference runs."
+383174,1,1033,GOOD,UnCleaned PF METsig Puppi plot has strange bump at tail of the distribution and also Met phi distribution has a peak at 0 (rad) while Cleaned Met Phi does not show same behavior as Uncleaned ones.
+383175,1,197,GOOD,"All the JETs, PF Candidates and MET plots of the pT, eta, phi and chs distributions seem to good agreement with the reference runs."
+383247,1,167,GOOD,"First pT diagram contains a bump at 180-300 GeV, while MET plots show good distribution when compared with reference run. Also, first eta and phi distributions are seemed reasonable. Occupancy plots of pT are reasonable too. "
+383254,1,1265,GOOD,"All the JETs, PF Candidates and MET plots of the pT, eta, phi and chs distributions seem to good agreement with the reference runs."
+383255,1,958,GOOD,"All the JETs, PF Candidates and MET plots of the pT, eta, phi and chs distributions seem to good agreement with the reference runs."
+383275,1,216,GOOD,"All the JETs, PF Candidates and MET plots of the pT, eta, phi and chs distributions seem to good agreement with the reference runs."
+383276,1,305,GOOD,"All the JETs, PF Candidates and MET plots of the pT, eta, phi and chs distributions seem to good agreement with the reference runs."
+383277,1,706,GOOD,"All the JETs, PF Candidates and MET plots of the pT, eta, phi and chs distributions seem to good agreement with the reference runs."
+383323,1,1315,GOOD,"All the JETs, PF Candidates and MET plots of the pT, eta, phi and chs distributions seem to good agreement with the reference runs."
+383324,1,40,NOTSET,
+383325,1,6,GOOD,low statistic
+383326,1,526,GOOD,"All the JETs, PF Candidates and MET plots of the pT, eta, phi and chs distributions seem to good agreement with the reference runs."
+383327,1,68,BAD, There is no data under Cleaned PF MET Puppi plots and also Jet Puppi and the others.
+383328,1,34,NOTSET,
+383331,1,122,BAD, There is no data under Cleaned PF MET Puppi plots and also Jet Puppi and the others.
+383332,1,13,BAD, There is no data under Cleaned PF MET Puppi plots and also Jet Puppi and the others.
+383363,1,774,GOOD,"All the JETs, PF Candidates and MET plots of the pT, eta, phi and chs distributions seem to good agreement with the reference runs. "
+383364,1,12,NOTSET,
+383365,1,62,GOOD,"All the JETs, PF Candidates and MET plots of the pT, eta, phi and chs distributions seem to good agreement with the reference runs. "
+383366,1,35,GOOD,"All the JETs, PF Candidates and MET plots of the pT, eta, phi and chs distributions seem to good agreement with the reference runs. "
+383367,1,262,GOOD,The Run is checked via Zerobias datat set and per-LS Granularity. 
+383368,1,1078,GOOD,"All the JETs, PF Candidates and MET plots of the pT, eta, phi and chs distributions seem to good agreement with the reference runs. "
+383377,1,361,GOOD,"All the JETs, PF Candidates and MET plots of the pT, eta, phi and chs distributions seem to good agreement with the reference runs. "
+383417,1,817,GOOD,"All the JETs, PF Candidates and MET plots of the pT, eta, phi and chs distributions seem to good agreement with the reference runs. "
+383418,1,955,GOOD,"UnCleaned MET plots show discrepancy at the tail. Also, Jet pT diagram contains a bump at 180-300 GeV. But Unclean means that the events don't pass some detector flag, usually they are ignored when the clean collections are fine."
+383447,1,508,GOOD,"All the JETs, PF Candidates and MET plots of the pT, eta, phi and chs distributions seem to good agreement with the reference runs. "
+383448,1,468,GOOD,"All the JETs, PF Candidates and MET plots of the pT, eta, phi and chs distributions seem to good agreement with the reference runs. "
+383449,1,1288,GOOD,
+383467,1,215,GOOD,
+383468,1,2186,GOOD,
+383485,1,113,GOOD,
+383486,1,131,GOOD,
+383487,1,2136,GOOD,
+383496,1,216,GOOD,
+383512,1,1843,GOOD,
+383513,1,56,NOTSET,
+383514,1,217,GOOD,
+383536,1,200,GOOD,
+383537,1,81,GOOD,
+383538,1,11,GOOD,
+383539,1,9,GOOD,
+383540,1,7,GOOD,
+383541,1,368,GOOD,
+383628,1,28,NOTSET,
+383629,1,196,GOOD,
+383630,1,311,GOOD,
+383631,1,1715,GOOD,
+383647,1,151,GOOD,
+383648,1,236,GOOD,
+383649,1,347,GOOD,
+383650,1,66,GOOD,
+383661,1,149,GOOD,
+383662,1,199,GOOD,
+383669,1,673,GOOD,
+383687,1,522,GOOD,
+383692,1,895,GOOD,
+383693,1,177,GOOD,
+383694,1,39,GOOD,
+383695,1,774,GOOD,
+383712,1,1665,GOOD,
+383723,1,98,NOTSET,
+383724,1,234,GOOD,
+383740,1,720,GOOD,
+383741,1,592,GOOD,
+383742,1,44,NOTSET,
+383743,1,57,GOOD,
+383756,1,1456,GOOD,
+383757,1,19,NOTSET,
+383758,1,139,GOOD,Discrepancy in caloMet/pfchMet/pfMETT1 MET/METSig distributions
+383767,1,1619,GOOD,Slight discrepancy in Jet Pt and MET Phi distributions compared with the reference run
+383779,1,255,GOOD,Discrepancy in caloMet/pfchMet/pfMETT1 MET/METSig and Jet Eta_uncorr/Phi_uncorr distributions
+383811,1,79,GOOD,
+383812,1,347,GOOD,
+383813,1,121,GOOD,
+383814,1,1267,GOOD,
+383830,1,160,GOOD,
+383831,1,14,NOTSET,
+383832,1,414,GOOD,
+383833,1,181,GOOD,
+383834,1,516,GOOD,
+383854,1,1130,GOOD,
+383855,1,944,GOOD,
+383900,1,81,GOOD,
+383907,1,658,GOOD,
+383908,1,54,GOOD,
+383948,1,918,GOOD,
+383949,1,954,GOOD,
+383996,1,2264,GOOD,
+384014,1,479,GOOD,
+384029,1,509,GOOD,
+384030,1,13,NOTSET,
+384031,1,179,GOOD,Discrepancy in caloMet/pfchMet/pfMETT1 MET/METSig distributions
+384032,1,84,GOOD,Discrepancy in caloMet/pfchMet/pfMETT1 MET/METSig distributions
+384033,1,22,GOOD,Discrepancy in caloMet/pfchMet/pfMETT1 MET/METSig distributions
+384034,1,9,NOTSET,
+384035,1,356,GOOD,Discrepancy in caloMet/pfchMet/pfMETT1 MET/METSig distributions
+384036,1,329,GOOD,Minor change in the Jet pt distributions
+384052,1,2207,GOOD,
+384069,1,1261,GOOD,
+384070,1,768,GOOD,
+384071,1,310,GOOD,Empty cleaned histograms (Jet- MET and PFCandidates) due to ES effect.
+384124,1,113,GOOD,
+384126,1,29,GOOD,
+384127,1,26,GOOD,
+384128,1,1630,GOOD,
+384187,1,424,GOOD,pfMet METSig has bump (https://tinyurl.com/2ylueaf9) but puppiMet looks fine.
+384188,1,256,GOOD,
+384188,257,1705,BAD,"Checking per-LS distributions in DIALS (), spike starts appearing in LS 256 and persists (not in all, but in most LSs) until end of run"
+384202,1,1798,GOOD,
+384203,1,16,GOOD,Low statistics
+384204,1,239,GOOD,
+384209,1,905,GOOD,
+384231,1,45,NOTSET,
+384238,1,572,GOOD,
+384239,1,1394,GOOD,
+384243,1,106,BAD,There are some hole in PFCandidate histograms egamma_Barrel/EndCap/Forward_Occupancy/Multiplicity https://tinyurl.com/2ca66mko and this is also seen in the MET histograms: https://tinyurl.com/2xj39gf6 
+384244,1,204,GOOD,
+384264,1,1011,GOOD,
+384265,1,445,GOOD,
+384266,1,702,NOTSET,
+384272,1,541,NOTSET,
+384273,1,118,NOTSET,
+384276,1,939,NOTSET,
+384277,1,77,NOTSET,
+384289,1,17,NOTSET,
+384290,1,239,GOOD,Empty cleaned histograms (Jet- MET and PFCandidates) due to ES effect.
+384291,1,1707,GOOD,Empty cleaned histograms (Jet- MET and PFCandidates) due to ES effect.
+384318,1,100,GOOD,Empty cleaned histograms (Jet- MET and PFCandidates) due to ES effect.
+384322,1,747,GOOD,Empty cleaned histograms (Jet- MET and PFCandidates) due to ES effect.
+384323,1,467,GOOD,Empty cleaned histograms (Jet- MET and PFCandidates) due to ES effect.
+384331,1,623,GOOD,Empty cleaned histograms (Jet- MET and PFCandidates) due to ES effect.
+384332,1,577,GOOD,Empty cleaned histograms (Jet- MET and PFCandidates) due to ES effect.
+384377,1,434,GOOD,
+384378,1,268,GOOD,
+384380,1,71,GOOD,
+384382,1,291,GOOD,
+384383,1,1667,GOOD,
+384406,1,656,GOOD,
+384413,1,2003,GOOD,
+384445,1,54,NOTSET,
+384446,1,286,GOOD,
+384464,1,317,GOOD,
+384468,1,1988,GOOD,
+384485,1,144,GOOD,
+384486,1,43,GOOD,
+384487,1,39,GOOD,"shift in PFMETT1 (https://tinyurl.com/2adnkj78), METT1Phi (https://tinyurl.com/25sdby28), Puppi collections good (https://tinyurl.com/24nhw9ye)"
+384488,1,14,NOTSET,
+384489,1,34,GOOD,
+384490,1,40,GOOD,
+384491,1,39,GOOD,
+384492,1,1634,GOOD,
+384565,1,1773,GOOD,
+384579,1,584,GOOD,
+384591,1,236,GOOD,
+384592,1,12,NOTSET,
+384593,1,157,GOOD,
+384610,1,472,GOOD,
+384614,1,1304,GOOD,
+384638,1,575,GOOD,
+384644,1,1092,GOOD,
+384753,1,406,NOTSET,
+384815,1,51,NOTSET,
+384858,1,58,NOTSET,
+384880,1,101,NOTSET,
+384930,1,65,GOOD,
+384933,1,631,GOOD,
+384934,1,22,GOOD,
+384935,1,1349,GOOD,
+384950,1,214,GOOD,
+384951,1,985,GOOD,
+384963,1,2169,GOOD,
+384981,1,2159,GOOD,
+385012,1,360,GOOD,
+385016,1,850,GOOD,
+385094,1,1018,GOOD,
+385100,1,76,GOOD,
+385127,1,2097,GOOD,
+385134,1,367,GOOD,
+385142,1,2001,GOOD,
+385152,1,1205,GOOD,
+385153,1,918,GOOD,
+385168,1,2148,GOOD,
+385178,1,584,GOOD,
+385194,1,1455,GOOD,
+385260,1,595,GOOD,
+385281,1,1432,GOOD,
+385282,1,58,NOTSET,
+385284,1,164,GOOD,
+385285,1,318,GOOD,
+385286,1,1473,GOOD,
+385311,1,137,GOOD,"Some increase in CHS-MET and Calo-MET tails is observed, not linked to specific LS. However, this is substantially NOT observed in Puppi-MET and CH-MET. (https://tinyurl.com/225tt5ex)"
+385312,1,461,GOOD,
+385324,1,1897,GOOD,
+385354,1,841,GOOD,
+385355,1,1012,GOOD,
+385383,1,472,GOOD,
+385384,1,16,NOTSET,
+385385,1,13,NOTSET,
+385386,1,37,GOOD,"Relatively low stat. run, with reasonable agreement in all distributions wrt reference run (https://tinyurl.com/28t6wuhq)"
+385387,1,438,GOOD,
+385390,1,1693,GOOD,
+385391,1,590,GOOD,
+385408,1,457,GOOD,
+385415,1,568,GOOD,
+385422,1,1160,GOOD,There is interesting shift in MetPhi_PFChargedHadronsEndCapPlus distribution: https://tinyurl.com/2xve5jpm 
+385423,1,400,GOOD,
+385424,1,669,GOOD,
+385437,1,848,GOOD,
+385443,1,1607,GOOD,
+385444,1,168,GOOD,
+385447,1,242,GOOD,
+385474,1,778,GOOD,
+385478,1,683,GOOD,
+385479,1,12,GOOD,low statistics
+385480,1,15,GOOD,low statistics
+385481,1,121,GOOD,
+385483,1,30,GOOD,
+385484,1,50,GOOD,
+385511,1,146,GOOD,
+385512,1,33,GOOD,
+385513,1,30,GOOD,
+385514,1,40,GOOD,
+385515,1,1662,GOOD,
+385532,1,55,NOTSET,
+385567,1,391,GOOD,
+385568,1,270,GOOD,
+385589,1,249,GOOD,
+385590,1,10,NOTSET,
+385591,1,23,GOOD,
+385592,1,55,GOOD,
+385598,1,27,NOTSET,
+385600,1,97,NOTSET,
+385602,1,46,NOTSET,
+385604,1,1104,GOOD,"There is interesting shift in MetPhi_PFChargedHadronsEndCapPlus distribution: https://tinyurl.com/228wnwvk 
+"
+385606,1,705,GOOD,
+385618,1,204,GOOD,
+385619,1,107,GOOD,
+385620,1,1828,GOOD,
+385697,1,47,GOOD,
+385712,1,522,GOOD,
+385713,1,653,GOOD,
+385727,1,570,GOOD,
+385728,1,1129,GOOD,
+385738,1,1747,GOOD,
+385739,1,464,GOOD,
+385754,1,156,GOOD,
+385764,1,2276,GOOD,
+385799,1,35,GOOD,"low PU, in terms of the PU there is no comparable runs, but jet and MET plots have seemed reasonable fractions are close to Reference runs. "
+385801,1,136,GOOD,
+385836,1,180,GOOD,
+385837,1,29,NOTSET,
+385838,1,22,NOTSET,
+385839,1,21,NOTSET,
+385840,1,28,NOTSET,
+385841,1,105,BAD,Bump at METPhi distribution between 2 – 3 phi (https://tinyurl.com/2cyddgtw) corresponding to what observed by EGamma (https://tinyurl.com/2d7ylpxh)
+385842,1,1974,GOOD,
+385863,1,81,GOOD,There is some increase in CHS-MET: https://tinyurl.com/29cdf7ws  and also interesting spike in metPhi: https://tinyurl.com/2dosbdgb. 
+385882,1,153,GOOD,"There is a small bump in Collected PF MET SumET up to 1.5 GeV for cleaned data plot  altough, Puppie MET SumET plot does not seem same behavior. On the other hand, all of the JET distributions are very reasonable.    "
+385883,1,60,NOTSET,
+385884,1,8,NOTSET,
+385885,1,28,NOTSET,
+385887,1,10,GOOD,
+385888,1,234,GOOD,"Just, At PF MET SumET 1 to 2.5 GeV, there is discrepancy between Target and Reference runs. and show lowest distribution than reference run, while all of the other plots show good agreement with reference run:"
+385889,1,1662,GOOD,
+385908,1,901,GOOD,"Just, At PF MET SumET 1 to 2.5 GeV, there is discrepancy between Target and Reference runs. and show lowest distribution than reference run, while all of the other plots show good agreement with reference run."
+385915,1,657,GOOD,"PF MET SumET up to 2.5 GeV, there is discrepancy between Target and Reference runs. and show lowest distribution than reference run, while all other plots such as JET and MET pupies show good agreement with reference run."
+385933,1,215,GOOD,"There is a small bump in Collected PF MET SumET up to 1.5 GeV for cleaned data plot  altough, Puppie MET SumET plot does not seem same behavior, On the other hand, all of the JET distributions are very reasonable.    "
+385934,1,1325,GOOD,"Just, At PF MET SumET 1 to 2.5 GeV, there is discrepancy between Target and Reference runs. and show lowest distribution than reference run, while all of the other plots show good agreement with reference run:"
+385956,1,79,NOTSET,
+385957,1,60,NOTSET,
+385958,1,323,NOTSET,
+385972,1,93,NOTSET,
+385976,1,251,NOTSET,
+385986,1,2067,GOOD,
+386006,1,32,GOOD,"Although the PU does not match very well with target run, MET and JET plots show reasonable distribution according to Reference runs."
+386008,1,67,GOOD,
+386010,1,938,GOOD,
+386025,1,1931,GOOD,
+386047,1,429,GOOD,Except for the Calojet/met plots cleaned histograms are empty. Uncleaned histograms are OK.
+386071,1,1142,GOOD,It is GOOD run for CaloMET and UnCleaned jets. Empty histograms for all except for CaloMET Jets and Uncleaned Jets
+386119,1,55,NOTSET,
+386211,1,34,NOTSET,
+386279,1,275,GOOD,
+386285,1,257,GOOD,
+386308,1,192,GOOD,
+386313,1,120,GOOD,
+386319,1,925,GOOD,
+386478,1,435,GOOD,
+386505,1,337,GOOD,
+386508,1,15,NOTSET,
+386509,1,1050,GOOD,
+386543,1,70,NOTSET,
+386553,1,918,GOOD,
+386554,1,1398,GOOD,
+386592,1,482,GOOD,
+386593,1,688,GOOD,
+386594,1,884,GOOD,
+386604,1,2048,GOOD,
+386605,1,164,GOOD,
+386614,1,784,GOOD,
+386615,1,44,GOOD,
+386616,1,133,GOOD,
+386617,1,74,GOOD,
+386618,1,1097,GOOD,
+386629,1,99,GOOD,
+386630,1,51,GOOD,
+386640,1,1197,GOOD,
+386642,1,644,GOOD,
+386642,645,652,BAD,"Bumps in PuppiJets Pt distributions (https://tinyurl.com/27ze27lf), discrepancies in PuppiMET (https://tinyurl.com/28jjdd93) and PuppiMETSig (https://tinyurl.com/24tmbnk7). Observed spike in rates (https://tinyurl.com/yt47trnu). Compatible with the tests from HLT (PS column ""PU7"")"
+386642,653,724,GOOD,
+386642,725,755,BAD,"Bumps in PuppiJets Pt distributions (https://tinyurl.com/27ze27lf), discrepancies in PuppiMET (https://tinyurl.com/28jjdd93) and PuppiMETSig (https://tinyurl.com/24tmbnk7). Observed spike in rates (https://tinyurl.com/yt47trnu). Compatible with the tests from HLT (PS column ""PU7"")"
+386642,756,765,GOOD,
+386661,1,494,GOOD,
+386668,1,394,GOOD,
+386672,1,164,GOOD,
+386673,1,1007,GOOD,
+386679,1,396,GOOD,
+386693,1,192,GOOD,
+386694,1,1354,GOOD,
+386702,1,264,GOOD,
+386703,1,632,GOOD,
+386704,1,1106,GOOD,
+386705,1,198,GOOD,
+386749,1,242,GOOD,Low PU run
+386753,1,1361,GOOD,Low PU run
+386764,1,278,GOOD,
+386795,1,144,GOOD,
+386801,1,118,GOOD,
+386802,1,24,GOOD,
+386803,1,20,GOOD,
+386804,1,23,GOOD,
+386805,1,23,GOOD,
+386806,1,23,GOOD,
+386807,1,48,GOOD,
+386809,1,8,NOTSET,
+386810,1,18,GOOD,
+386811,1,26,GOOD,
+386812,1,21,GOOD,
+386813,1,20,GOOD,
+386814,1,298,GOOD,
+386851,1,446,GOOD,
+386852,1,537,GOOD,
+386853,1,82,GOOD,
+386854,1,592,GOOD,
+386863,1,526,GOOD,
+386864,1,1529,GOOD,
+386872,1,221,GOOD,
+386873,1,380,GOOD,
+386885,1,1424,GOOD,
+386908,1,810,NOTSET,
+386917,1,621,GOOD,
+386924,1,1833,GOOD,
+386925,1,254,GOOD,
+386945,1,865,GOOD,
+386951,1,730,GOOD,
+387343,1,38,NOTSET,
+387474,1,463,GOOD,Low statistics
+387505,1,26,NOTSET,
+387506,1,341,GOOD,Low statistics
+387515,1,199,GOOD,Low statistics
+387516,1,19,GOOD,Very low statistics 
+387520,1,34,GOOD,Very low statistics
+387521,1,30,GOOD,Very low statistics
+387522,1,938,GOOD,Low statistics
+387528,1,349,GOOD,Low statistics
+387568,1,154,GOOD,Low statistics
+387570,1,294,GOOD,Low statistics
+387571,1,208,GOOD,Low statistics
+387574,1,1094,GOOD,Low statistics
+387590,1,941,GOOD,
+387606,1,120,GOOD,
+387607,1,2558,GOOD,
+387640,1,2607,GOOD,
+387668,1,759,GOOD,
+387669,1,458,GOOD,
+387670,1,750,GOOD,
+387672,1,223,GOOD,
+387693,1,7,GOOD,"low stat observed, consistent with tracker issue"
+387694,1,8,GOOD,"low stat observed, consistent with tracker issue"
+387695,1,763,GOOD,
+387696,1,2794,GOOD,
+387707,1,48,GOOD,"low stat observed, consistent with tracker issue"
+387708,1,125,GOOD,
+387709,1,14,NOTSET,
+387710,1,15,GOOD,"low stat observed, consistent with tracker issue"
+387711,1,767,GOOD,
+387712,1,14,GOOD,"low stat observed, consistent with tracker issue"
+387713,1,297,GOOD,
+387714,1,408,GOOD,
+387715,1,13,GOOD,"low stat observed, consistent with tracker issue"
+387716,1,621,GOOD,
+387721,1,945,GOOD,
