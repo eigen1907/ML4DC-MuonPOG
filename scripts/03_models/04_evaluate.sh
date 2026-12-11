@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
-exec uv run --locked python -m scripts.plotting.coverage "$@"
+
+exec uv run --locked python -u -m src.models.evaluate_gmm "$@"

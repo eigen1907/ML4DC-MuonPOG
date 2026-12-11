@@ -8,40 +8,28 @@ Flow Matching experiment conditions on per-ME counts and OMS pile-up.
 
 ```bash
 uv sync --locked
-bash runs/data/muon_cert.sh          # Official Muon and low-PU certification masks
-bash runs/all.sh                     # All conditions, grouped and native LS
-bash runs/all.sh 02_json_dcs_rr_muon             # One quality campaign
-bash runs/all.sh 03_json_golden_rr_all           # Golden JSON and RR quality
-bash runs/gmm.sh 01_rr_muon            # Main deviance model only, both LS modes
-bash runs/gmm_16.sh                   # Condition 02: 16-Gaussian deviance and ME normalization, both LS modes
-bash runs/gmm_feat.sh                 # Condition 02: Gaussian-parameter MSE training, raw-deviance scoring
-bash runs/flow_matching.sh            # Flow Matching side experiment, condition 02, both LS modes
-bash runs/flow_matching.sh 01_rr_muon 03_json_golden_rr_all  # Other quality campaigns
+bash scripts/01_data/muon_cert.sh       # Official Muon and low-PU certification masks
+bash scripts/02_dataset/build.sh        # Build filtered, split, and grouped datasets (output/02_dataset/)
+bash scripts/run_all.sh                 # Full pipeline (02_dataset -> all 4 models, grouped and native LS)
+bash scripts/03_models/gmm.sh           # Main 02_ae_gmm (+ 00_ref_score) only, both LS modes
+bash scripts/03_models/flow_matching.sh # Flow Matching side experiment (03_flow_matching), both LS modes
 ```
 
 Recipes reuse completed compatible selections, Prefits and models. Logs are
-under `output/logs/{campaign}/`. Jobs use the existing `data/dials` cache;
-these commands do not fetch DIALS data.
+under `output/logs/`. Jobs use the existing `output/01_data` and `metadata/` caches
+(`PromptReco` plus `Run2024{C,D,E}-2024CDEReprocessing-v1`, excluding era `2026C`
+and known Low-PU runs from `*_lowPU.json` and `EXCLUDED_LOW_PU_RUNS`, with DCS-only JSON applied as the first LS filter); these commands do not fetch DIALS data.
 
 ## Good data and physical-run splits
 
 | Campaign | Good LS condition |
 |---|---|
-| `01_rr_muon` | Offline RR Muon GOOD |
-| `02_json_dcs_rr_muon` | DCS-only JSON Pass and RR Muon GOOD |
-| `03_json_golden_rr_all` | Official CMS Golden JSON Pass and selected main RR objects all GOOD |
+| `dcs_rr_muon` | DCS-only JSON Pass (1st LS filter) and Offline RR Muon GOOD |
 
-01 has no DCS-only or certification-JSON cut. 03 uses the general CMS Golden
-JSON, not the Muon-certified JSON, and does not add a DCS-only cut. The exact
-RR component list is saved with every campaign's split metadata. Missing,
-NOTSET, STANDBY and EXCLUDED do not satisfy a required GOOD flag. Original
-Muon/low-PU masks remain available as context, not as these training conditions.
-03 requires Muon, Tracking, Pixel, Strip, CSC, DT, RPC, GEM, L1 Muon, HLT Muon,
-Lumi, ECAL, HCAL, EGamma, JetMET, L1T and HLT. Inactive/uncertified Tau and BTag
-are excluded. The cached Golden-qualified sample has only two 1 pb groups at
-PU < 10, so that operating condition cannot appear in every split.
+Missing, NOTSET, STANDBY and EXCLUDED do not satisfy the RR Muon GOOD flag.
+Golden JSON, Muon/low-PU JSON, and detector/L1T RR flags remain available as diagnostic context.
 
-All three campaigns use PU-balanced physical-run allocation with seed 42.
+The campaign uses PU-balanced physical-run allocation with seed 42.
 Good LS may be used from partially qualified runs; any run with an RR Muon BAD
 interval stays entirely in Test. OMS LS pile-up is summarized in `<10`, `10–20`,
 `20–40`, `40–60`, `≥60`, using recorded luminosity and metadata-only 1 pb groups.
@@ -75,7 +63,7 @@ at its **95th percentile**; there is no monitoring/calibration subdivision.
 Both LS modes use the same run roles. Comparisons against 01 use matching
 intervals in the shared blind Test; development runs never enter that comparison.
 Split profiles and PU coverage tables are saved under
-`output/dataset/{campaign}/pu_coverage/` and `coverage/`.
+`output/02_dataset/pu_coverage/` and `output/02_dataset/{ls_mode}/coverage/`.
 
 ## LS grouping and Gaussian complexity
 
@@ -109,7 +97,7 @@ optimization is not proof of global convergence. Selection data never train the
 AE, calibrate its threshold or enter final Test.
 
 ```bash
-uv run --locked python -m scripts.select_complexity --campaign 01_rr_muon
+bash scripts/03_models/01_prefit.sh
 ```
 
 ## Models
@@ -118,32 +106,10 @@ uv run --locked python -m scripts.select_complexity --campaign 01_rr_muon
 |---|---|
 | `00_ref_score` | Fixed Train Gaussian reference; no neural network |
 | `01_ae_2feat` | ME mean/std; standardized feature MSE |
-| `02_ae_gmm_mse` | Masked free GMM; Train-bin-normalized Input–Predict MSE |
-| `03_ae_gmm_deviance` | Masked free GMM; raw Input–Predict count deviance |
-| `03-1_ae_gmm_deviance_feat` | Same adaptive Prefits and Masked AE; standardized Gaussian-parameter MSE training, raw histogram-deviance score |
-| `04_ae_gmm_deviance_norm_me` | Train ME-normalized deviance; maximum ME score; no bin weights |
+| `02_ae_gmm` | Masked free GMM; raw Input–Predict count deviance |
+| `03_flow_matching` | Conditional histogram Flow Matching; typicality score `abs(NLL - mean Good-Validation NLL)` |
 
-The optional feature-loss comparison changes only training: average squared
-standardized weight/mean/log-width differences within the hidden ME, then average
-over the batch. Validation monitoring averages these errors over observed MEs.
-Prefits, scalers, splits and architecture match 03. Scoring still decodes native
-histograms and takes the maximum raw count deviance, with a newly fitted 95th
-percentile Good Validation threshold. `settings.training_loss` records the
-feature objective; `settings.loss` retains the histogram-scoring contract.
-The experiment does not overwrite the existing `00_ref_score` or 03 model.
-Its `baseline_comparison.csv` compares against the same campaign's original 03
-on identical independent Test intervals, verifying matching splits, basis and scaler.
-
-The separate `03-2_ae_gmm_deviance_16gaussian` and
-`04-2_ae_gmm_deviance_norm_me_16gaussian` comparisons use exactly 16 Gaussians per
-ME instead of the selected counts. They retain the same run splits, Masked AE,
-free weights/means/widths and 95th-percentile threshold policy. The normalized
-variant uses its matching raw 16-Gaussian model as the Train normalization
-reference. Prefits are cached separately from the selected-K experiment and
-reused between the two 16-Gaussian objectives; existing reference scores remain
-unchanged. These optional comparisons are outside `runs/all.sh`.
-
-`05_flow_matching` is a standalone side experiment, outside `runs/all.sh` and
+`03_flow_matching` is a standalone side experiment, outside `runs/all.sh` and
 the AE training/prediction commands. It reuses each selected campaign's physical-run
 roles in both LS modes (condition 02 by default). All 980 native bins are retained: fixed ID-seeded uniform
 dequantization, `log1p`, and Train-only standardization. Conditions are the eight
@@ -171,7 +137,7 @@ associations do not establish detector faults. No AE residual or ME-driver share
 is assigned to the joint Flow score. To redraw this study without training:
 
 ```bash
-bash runs/plotting/good_runs.sh --input output/predict/02_json_dcs_rr_muon/ls_group_1pb/05_flow_matching
+bash scripts/plotting/good_runs.sh --input output/03_models/03_predict/ls_group_1pb/03_flow_matching
 ```
 
 Each GMM ME uses its selected number of weights, means and log-sigmas. Train-only
@@ -183,48 +149,23 @@ The AE hides one ME and predicts it from the others, using hidden layers 64→8�
 and eight visibility indicators. Architectures, losses and calibration procedures
 are shared across quality campaigns. Complexity selection references and the
 final AE's Train-only initialization are separate fitted objects.
-02, 03, 04 and Flow Matching include status summaries for Muon detectors,
-trigger, tracker, JSON masks and pile-up, using only finite Test scores labeled
-Good by that campaign's actual selection: RR Muon for 01, RR Muon + DCS JSON
-for 02, and Golden JSON + all 17 required RR items for 03. These are held-out
-Good observations, not the training split. Each view is drawn against entries and
-on the same full-Test LS timeline, with only Good points shown. LS groups occupy their original LS spans;
-sparse Run ticks label the timeline. `summary_training_good.png` displays the
-campaign's actual eligibility conditions, not membership in the training split.
-Summary labels such as `RPC Fail` combine all non-GOOD states; individual
-`status_*.png` plots preserve the exact states. Summary conditions may overlap.
-The root `score_over_entries_status.png` and `score_over_ls_status.png` overlay
-RR group masks and `PU < 10 or > 70`. `All Good` means all 17 listed RR items
-are GOOD throughout the plotted LS interval and PU is available in [10, 70],
-within the campaign-Good Test subset. Each group's
-`summary_*.png` highlights its failures against Others. The groups cover all 17 items:
+All four models (`00_ref_score`, `01_ae_2feat`, `02_ae_gmm`, `03_flow_matching`)
+generate symmetric score views over the independent held-out Test runs
+(excluding `same_run_test` fragments from development runs). HLT and HLT Muon
+are excluded from trigger and status plots.
 
 | Group | RR items |
 |---|---|
-| Muon Reco Fail | Muon |
+| Muon Detector Fail | CSC, DT, RPC, GEM |
+| Trigger Fail | L1T, L1T Muon |
+| Tracker Fail | Pixel, Strip, Tracking |
+| Calorimeter Fail | ECAL, HCAL |
 | EGamma Fail | EGamma |
 | JetMET Fail | JetMET |
-| Muon Detector Fail | CSC, DT, RPC, GEM |
-| Tracker Fail | Pixel, Strip, Tracking |
-| Trigger Fail | L1 Muon, HLT Muon, L1T, HLT |
-| Calorimeter Fail | ECAL, HCAL |
 | Lumi Fail | Lumi |
 
-JSON remains a separate detail view. `summary_json.png` keeps the three independent masks,
-drawn Golden → Muon → DCS so smaller overlapping sets remain visible. Their
-cached snapshots are not assumed to be strictly nested. `summary_pileup.png`
-retains the detailed PU/2026C categories. Group counts overlap and must not be added.
-Scatter legends show category names without counts; counts remain in the saved tables.
-The same status, All Good and RR/DCS failure views are available for `00_ref_score`,
-`01_ae_2feat` and `02_ae_gmm_mse`, using their saved MSE scores and thresholds.
-The reference uses its own ME scales and threshold, independently of the source AE.
-No count-deviance diagnostics are added for these models.
-Detailed Trigger, Muon detector, Calorimeter and Tracker summaries use one-row legends.
-Combined status legends use four columns. Driver legends use three
-columns, expanding to four when needed to retain all MEs within two rows;
-Global pT is green and Global phi is cyan.
 For a direct comparison, render `ls_group_1pb` before `ls_no_group`.
-Non-grouped `score_over_*` figures reuse the matching grouped PNG's Score range.
+Non-grouped `score_vs_*` figures reuse the matching grouped PNG's Score range.
 Entries figures use a logarithmic x range of 0.1–100,000;
 LS figures retain their own Run coordinates.
 Points outside the displayed range remain in the saved predictions and evaluations.
@@ -236,38 +177,30 @@ The PU > 70 boundary is not based on symmetry about a Run 3 mean of 40;
 recent nominal conditions are closer to 60–65.
 
 ```text
-output/plots/{campaign}/{ls_mode}/{experiment}/
-  study_case/{flagged_*,non_flagged_*}/
-  score_over_entries_label.png   all campaign quality categories together
-  score_over_entries_label/      each campaign quality category separately
-  score_over_entries_status.png  combined status summary, campaign-Good Test only
-  score_over_entries_status/     status_*, summary_{group}, summary_training_good
-  score_over_ls_label.png        all quality categories, logarithmic score
-  score_over_ls_label/           each category, logarithmic score on the LS timeline
-  score_over_ls_status.png       campaign-Good status summary on the LS timeline
-  score_over_ls_status/          campaign-Good statuses at the full-Test LS positions
-  score_distribution.png        logarithmic score distribution, by campaign label
-  score_over_entries_driver.png  dominant ME on all Test; AE/reference models only
-  score_over_ls_driver.png       the same drivers on the full LS timeline
-  loss.png
-  confusion_matrix.png
+output/plots/models/{ls_mode}/{experiment}/
+  loss.png                              training/validation loss (NN models)
+  confusion_matrix.png                  independent Test flag fractions by label
+  score_distribution.png                logarithmic score distribution by label
+  score_vs_ls/
+    by_label.png                        all independent Test quality categories together
+    by_label_good_only.png              Good independent Test only
+    by_label_bad_only.png               non-Good categories only (Muon Bad, Muon NOTSET)
+    by_driver_me.png                    dominant ME driver (AE and reference models)
+    good_all_subsystems.png             Test Good overview: All Good + subsystem/PU failures
+    good_all_good_only.png              Test Good: strictly All Good only
+    good_l1t_and_muon_detectors.png     Test Good: Gray Others + L1T, L1T Muon, DT, GEM, RPC, CSC Fail
+    good_by_subsystem/                  muon_detectors, trigger, tracker, calorimeter, egamma, jetmet, json_masks, pileup[, nll_direction]
+    good_by_rr_state/                   exact RR states (Good/Bad/Standby/Excluded) for multi-state components
+  score_vs_entries/                     exact mirror of score_vs_ls/ against Global Muon eta Entries
+  study_case/                           (02_ae_gmm) nonempty high-statistics Input–Predict examples
 ```
 
-Study CSVs remain under the corresponding prediction directory's
-`good_run_study/`. Statistical `checks/`, overview and other-groups plots are
-not generated. Saved model scores and thresholds are unchanged by plotting.
-Selected interval tables, status views and Flow NLL-direction plots use
-campaign-Good Test observations. Label and driver plots retain all scored Test
-observations.
-
-The two `*_label/` directories, confusion matrix and score distribution use each
-campaign's actual quality requirements:
-
-| Campaign | Labels |
-|---|---|
-| 01 | Good, RR Muon Bad |
-| 02 | Good, DCS JSON Bad, RR Muon Bad |
-| 03 | Good, Golden JSON Bad, RR (all required) Bad |
+Study CSVs and evaluation summaries are saved under
+`output/03_models/04_summary/{ls_mode}/{experiment}/`. Saved model scores and
+thresholds under `03_predict/` remain untouched by plotting.
+The confusion matrix, score distribution, and `by_label*` plots use the
+DCS-filtered RR Muon classification (`Good`, `Muon NOTSET`, `Muon Bad`) on
+independent Test runs.
 
 Good means all campaign requirements pass. RR failure takes priority over JSON
 failure when both occur. Display `Bad` includes non-GOOD or missing required RR
@@ -283,8 +216,8 @@ Raw deviance/Pearson p-values are diagnostics only: sparse counts, prediction
 error and inter-ME correlations prevent an automatic detector-quality probability
 interpretation. Weighted deviance scores are not chi-square statistics.
 
-`uv run --locked python -m scripts.plotting.slides` writes dataset, LS-selection,
-Gaussian-count selection and Prefit illustrations to `output/plots/slides/`.
+`bash scripts/plotting/slides.sh` (`uv run --locked python -m src.plotting.slides`) writes dataset, LS-selection,
+Gaussian-count selection and Prefit illustrations to `output/plots/slides/figures/`.
 Coverage counts use cached native LS with
 positive Global Muon eta entries and one processing per run; 2025 is the previous
 sample. The quality example shows the saved Validation/Test assignment in run 402472.
@@ -308,30 +241,41 @@ to expected counts; it is not a predicted total or an AE input condition.
 ## Files
 
 ```text
-data/
-  dials/              cached DIALS histograms
-  rr/                 Offline RR LS status intervals, comments and causes
-  dcs/                original annual DCS-only masks
-  muon_json/          original Muon and low-PU masks for context
-  golden_json/        official CMS Golden masks; source URLs/hashes
-  oms/                cached LS luminosity and pile-up
+metadata/
+  json/
+    dcs/                        original annual DCS-only masks
+    golden/                     official CMS Golden masks; source URLs/hashes
+    muon/                       original Muon and low-PU masks
+  oms/                          cached LS luminosity and pile-up
+  rr/                           Offline RR LS status intervals, comments and causes
+src/
+  config.py                     shared paths, Low-PU exclusions and model registry
+  data/                         raw DIALS & metadata collectors
+  dataset/                      filtering, run splits, 1 pb grouping and cached dataset builder
+  prefit/                       Gaussian K selection, fixed/free Prefit and bin statistics
+  models/                       core scoring, preprocessing, networks, model_00..03, train/predict/evaluate/flow
+  plotting/                     coverage, luminosity, score, good-run, component, ME and slide plots
 scripts/
-  data/               metadata, cached data and run/LS grouping
-  models/             preprocessing, GMM selection, networks and numbered models
-  train.py            fit and calibrate one model
-  predict.py          frozen inference on cached data
-  evaluate_gmm.py     evaluation and reference-only baseline
-  plotting/           score, ME, component and metadata figures
-runs/                 short bash recipes
+  01_data/                      DIALS, OMS, RR, DCS, Muon & Golden JSON collection
+  02_dataset/                   build.sh (materialize filtered/split/grouped datasets once)
+  03_models/                    01_prefit.sh, 02_train.sh, 03_predict.sh, 04_evaluate.sh, gmm.sh, flow_matching.sh
+  plotting/                     coverage.sh, luminosity.sh, scores.sh, good_runs.sh, components.sh, mes.sh, slides.sh
+  run_all.sh                    end-to-end pipeline
 output/
-  {dataset,model,predict,plots}/{campaign}/
-    complexity/       selection artifacts where applicable
-    {ls_group_1pb,ls_no_group}/{experiment}/
-  dataset/prefit/     content-identified fixed/free Prefit cache
-  logs/               progress and experiment logs
+  01_data/                      cached DIALS 1D histograms
+  02_dataset/                   pu_coverage/, {ls_group_1pb,ls_no_group}/{ls_splits.parquet,tensors.npz,metadata.json,coverage/}
+  03_models/
+    01_prefit/                  complexity/, content-identified fixed/free Prefit caches
+    02_train/                   {ls_group_1pb,ls_no_group}/{experiment}/model.pt
+    03_predict/                 {ls_group_1pb,ls_no_group}/{experiment}/{scores.parquet,metrics.json}
+    04_summary/                 {ls_group_1pb,ls_no_group}/{experiment}/{summary.csv,scales.csv,cases.csv,good_run_study/}
+  plots/
+    dataset/                    {ls_group_1pb,ls_no_group}/coverage/, luminosity/
+    models/                     {ls_group_1pb,ls_no_group}/{experiment}/, complexity/
+    slides/                     figures/, materials/, mes/, slide19_previous_peaks/
+  logs/                         run logs (*.log) and text notes (notes/*.txt)
 ```
 
-Raw data and generated results are ignored by Git. Metadata and plotting recipes
-are under `runs/data/` and `runs/plotting/`; models can also be run individually
-with `runs/train.sh` and `runs/predict.sh`. No batch framework or model deployment
-is part of this project.
+Raw data, metadata caches and generated results are ignored by Git. Individual stages
+can be invoked via `scripts/01_data/`, `scripts/02_dataset/`, `scripts/03_models/`,
+and `scripts/plotting/`. No batch framework or model deployment is part of this project.

@@ -2,4 +2,4 @@
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 
-uv run --locked python -m scripts.plotting.mes "$@"
+exec uv run --locked python -u -m src.dataset.build "$@"
