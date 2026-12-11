@@ -6,8 +6,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from scripts.models.config import IDS
-from scripts.models.preprocessing import _moments
+from src.config import IDS, OMS_DATA
+from src.models.preprocessing import _moments
 
 
 def grouping_scope(policy):
@@ -36,7 +36,7 @@ def _recorded_luminosity(frame):
         raise ValueError('Cannot determine OMS years from dataset names')
     keys, field, tables = ['run_number', 'ls_number'], 'recorded_lumi_per_lumisection', []
     for year in sorted(years.unique()):
-        payload = json.loads((Path('data/oms')/f'{year}.json').read_text())
+        payload = json.loads((OMS_DATA/f'{year}.json').read_text())
         table = pd.DataFrame(payload['lumisections']).rename(columns={'lumisection_number': 'ls_number'})
         tables.append(table[keys+[field]])
     matched = frame[keys].merge(pd.concat(tables, ignore_index=True), on=keys,
@@ -51,7 +51,7 @@ def recorded_pileup(frame):
     """Recorded-luminosity-weighted PU for every group, without per-group joins."""
     tables = []
     for year in sorted(frame.era.str[:4].unique()):
-        rows = json.loads((Path('data/oms')/f'{year}.json').read_text())['lumisections']
+        rows = json.loads((OMS_DATA/f'{year}.json').read_text())['lumisections']
         tables.append(pd.DataFrame(rows)[['run_number', 'lumisection_number',
                                          'pileup', 'recorded_lumi_per_lumisection']])
     table = pd.concat(tables).set_index(['run_number', 'lumisection_number'])
@@ -84,7 +84,7 @@ def group_lumisections(dataset, *, min_recorded_lumi=1.):
     Short tails join the preceding complete group within the same segment.
     Entire segments below the luminosity target are counted and omitted.
     """
-    from scripts.data.dials import CAMPAIGN_FLAGS, validation_roles
+    from src.dataset.dials import CAMPAIGN_FLAGS, validation_roles
 
     if (isinstance(min_recorded_lumi, bool) or not np.isfinite(min_recorded_lumi)
             or min_recorded_lumi <= 0 or dataset.get('ls_grouping')):

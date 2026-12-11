@@ -4,16 +4,38 @@ from pathlib import Path
 
 
 OUT = Path("output")
-DIALS = Path("data/dials")
-PROMPT_RECO_PATTERN = r"^/Muon0/Run20\d\d[A-Z]-PromptReco-v\d+/DQMIO$"
-RR_DATA = Path("data/rr")
-DCS_DATA = Path("data/dcs")
-MUON_JSON_DATA = Path("data/muon_json")
-GOLDEN_JSON_DATA = Path("data/golden_json")
+PLOTS = OUT / "plots"
+METADATA = Path("metadata")
+
+DIALS = OUT / "01_data"
+DATASET_OUT = OUT / "02_dataset"
+PREFIT_OUT = OUT / "03_models" / "01_prefit"
+TRAIN_OUT = OUT / "03_models" / "02_train"
+PREDICT_OUT = OUT / "03_models" / "03_predict"
+SUMMARY_OUT = OUT / "03_models" / "04_summary"
+LOGS_OUT = OUT / "logs"
+
+OMS_DATA = METADATA / "oms"
+RR_DATA = METADATA / "rr"
+DCS_DATA = METADATA / "json" / "dcs"
+MUON_JSON_DATA = METADATA / "json" / "muon"
+GOLDEN_JSON_DATA = METADATA / "json" / "golden"
+
+PLOTS_DATASET_OUT = PLOTS / "dataset"
+PLOTS_MODEL_OUT = PLOTS / "models"
+SLIDES_OUT = PLOTS / "slides"
+
+PROMPT_RECO_PATTERN = r"^/Muon0/Run20\d\d[A-Z]-(?:PromptReco-v\d+|2024CDEReprocessing-v1)/DQMIO$"
+EXCLUDED_ERAS = ("2026C",)
+EXCLUDE_LOW_PU_JSON = True
+# Documented Low-PU / HI-test special runs outside EXCLUDED_ERAS and *_lowPU.json:
+# - 2024I HI-test Low-PU (PU ~ 7): 386749, 386753
+# - 2026D Low-PU (PU ~ 7): 403863, 403864, 403866
+EXCLUDED_LOW_PU_RUNS = (386749, 386753, 403863, 403864, 403866)
 IDS = ["dataset", "run_number", "ls_number"]
 SEED = 42
 PU_COVERAGE_SPLIT_POLICY = 'quality_campaign_ls_pu_holdout_v3'
-CAMPAIGNS = ('01_rr_muon', '02_json_dcs_rr_muon', '03_json_golden_rr_all')
+CAMPAIGNS = ('dcs_rr_muon',)
 DEFAULT_CAMPAIGN = CAMPAIGNS[0]
 LS_MODES = ('ls_group_1pb', 'ls_no_group')
 SPLIT_POLICY = PU_COVERAGE_SPLIT_POLICY
@@ -45,31 +67,22 @@ ME_SETS = {'8ME': MODEL_MES, '6ME': tuple(name for name in MODEL_MES if name not
 
 REFERENCE_SCORE = "00_ref_score"
 TWO_FEATURE_AE = "01_ae_2feat"
-GMM_MSE = "02_ae_gmm_mse"
-GMM_DEVIANCE = "03_ae_gmm_deviance"
-GMM_FEATURE_DEVIANCE = "03-1_ae_gmm_deviance_feat"
-GMM_ME_NORM_DEVIANCE = "04_ae_gmm_deviance_norm_me"
-GMM_16_DEVIANCE = "03-2_ae_gmm_deviance_16gaussian"
-GMM_16_ME_NORM_DEVIANCE = "04-2_ae_gmm_deviance_norm_me_16gaussian"
-MAIN_EXPERIMENT = GMM_DEVIANCE
+GMM_AE = "02_ae_gmm"
+FLOW_MATCHING = "03_flow_matching"
+MAIN_EXPERIMENT = GMM_AE
 DEFAULT_LS_MODE = "ls_group_1pb"
-MAIN_PREDICTIONS = OUT / "predict" / DEFAULT_CAMPAIGN / DEFAULT_LS_MODE / MAIN_EXPERIMENT
+MAIN_PREDICTIONS = PREDICT_OUT / DEFAULT_LS_MODE / MAIN_EXPERIMENT
 EXPERIMENTS = {
     TWO_FEATURE_AE: "Mean/std AE using signed eta; no external model inputs",
-    GMM_MSE: "Masked GMM AE with selected component counts with bin-normalized Input–Predict MSE",
-    GMM_DEVIANCE: "Masked GMM AE with selected component counts with Input–Predict count deviance loss and score",
-    GMM_FEATURE_DEVIANCE: "Masked GMM AE trained on standardized Gaussian-parameter MSE and scored with raw histogram deviance",
-    GMM_ME_NORM_DEVIANCE: "Masked GMM AE with selected component counts with frozen Good-Train ME-normalized deviance; no bin weights",
-    GMM_16_DEVIANCE: "Masked GMM AE with 16 Gaussians per ME and raw Input–Predict count deviance",
-    GMM_16_ME_NORM_DEVIANCE: "Masked GMM AE with 16 Gaussians per ME and frozen whole-ME deviance normalization",
+    GMM_AE: "Masked GMM AE with selected component counts and Input–Predict count deviance",
 }
 
 
 def output_scope(scope, campaign=DEFAULT_CAMPAIGN):
-    """Store each quality definition and LS treatment separately."""
+    """Store each LS treatment separately under the single quality campaign."""
     if campaign not in CAMPAIGNS or scope not in LS_MODES:
         raise ValueError('Expected a supported quality campaign and LS mode')
-    return Path(campaign) / scope
+    return Path(scope)
 
 
 def dials_folder(dataset, run, root=None):

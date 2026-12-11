@@ -8,11 +8,11 @@ import numpy as np
 import pandas as pd
 import pyarrow.parquet as pq
 
-from scripts.models.config import (CAMPAIGNS, DEFAULT_CAMPAIGN, DCS_DATA, DIALS, GOLDEN_JSON_DATA,
-    IDS, MODEL_MES, ME_SETS, MUON_JSON_DATA, OUT, PROMPT_RECO_PATTERN,
-    PU_COVERAGE_SPLIT_POLICY, RR_DATA, SEED,
-    SPLIT_POLICY, cached_runs, dials_folder)
-from scripts.models.preprocessing import _moments
+from src.config import (CAMPAIGNS, DATASET_OUT, DEFAULT_CAMPAIGN, DCS_DATA, DIALS,
+    EXCLUDE_LOW_PU_JSON, EXCLUDED_ERAS, EXCLUDED_LOW_PU_RUNS, GOLDEN_JSON_DATA, IDS, MODEL_MES,
+    ME_SETS, MUON_JSON_DATA, OMS_DATA, PROMPT_RECO_PATTERN, PU_COVERAGE_SPLIT_POLICY, RR_DATA,
+    SEED, SPLIT_POLICY, cached_runs, dials_folder)
+from src.models.preprocessing import _moments
 
 
 RR_COMPONENTS = {
@@ -24,9 +24,7 @@ RR_COMPONENTS = {
 
 
 CAMPAIGN_FLAGS = {
-    '01_rr_muon': 'rr_muon',
-    '02_json_dcs_rr_muon': 'rr_dcs',
-    '03_json_golden_rr_all': 'golden_rr_all',
+    'dcs_rr_muon': 'rr_dcs',
 }
 # Main RR objects only; do not require inactive technical subcomponents.
 RR_ALL_COMPONENTS = (*RR_COMPONENTS.values(), 'ecal-ecal', 'hcal-hcal',
@@ -223,9 +221,24 @@ def load_rr_muon(frame):
                         index=frame.index)
 
 
+def load_low_pu_runs(years):
+    """Collect known Low-PU runs from official *_lowPU.json certification masks."""
+    from src.data.metadata import validate_lumi_mask
+
+    runs = set()
+    for year in _years(years):
+        path = MUON_JSON_DATA / f'{year}_lowPU.json'
+        if not path.is_file():
+            continue
+        payload = json.loads(path.read_text())
+        validate_lumi_mask(payload)
+        runs.update(int(run) for run in payload)
+    return runs
+
+
 def load_muon_json(years):
     """Union official annual Muon masks with their separately published low-PU masks."""
-    from scripts.data.metadata import validate_lumi_mask
+    from src.data.metadata import validate_lumi_mask
 
     intervals = {}
     for year in _years(years):
@@ -234,7 +247,7 @@ def load_muon_json(years):
             paths.append(MUON_JSON_DATA/f'{year}_lowPU.json')
         for path in paths:
             if not path.is_file():
-                raise FileNotFoundError(f'Missing official Muon JSON: {path}; run bash runs/data/muon_cert.sh')
+                raise FileNotFoundError(f'Missing official Muon JSON: {path}; run bash scripts/01_data/muon_cert.sh')
             payload = json.loads(path.read_text())
             validate_lumi_mask(payload)
             for run, ranges in payload.items():
@@ -254,13 +267,13 @@ def mask_pass(frame, intervals):
 
 
 def load_golden_json(years):
-    from scripts.data.metadata import validate_lumi_mask
+    from src.data.metadata import validate_lumi_mask
 
     intervals = {}
     for year in _years(years):
         path = GOLDEN_JSON_DATA/f'{year}.json'
         if not path.is_file():
-            raise FileNotFoundError(f'Missing official Golden JSON: {path}; run bash runs/data/golden_cert.sh')
+            raise FileNotFoundError(f'Missing official Golden JSON: {path}; run bash scripts/01_data/golden_cert.sh')
         annual = json.loads(path.read_text())
         validate_lumi_mask(annual)
         intervals.update(annual)
@@ -304,7 +317,7 @@ def _pu_run_profiles(frame):
     """Summarize qualified LS using OMS luminosity, never histogram shapes or scores."""
     sources, tables = {}, []
     for year in sorted(frame.era.str[:4].unique()):
-        path = Path('data/oms')/f'{year}.json'
+        path = OMS_DATA/f'{year}.json'
         sources[str(path)] = hashlib.sha256(path.read_bytes()).hexdigest()
         table = pd.DataFrame(json.loads(path.read_text())['lumisections'])
         tables.append(table[['run_number', 'lumisection_number', 'pileup',
@@ -518,7 +531,7 @@ def _assign_pu_coverage_splits(frame, run_split=None, *, policy=PU_COVERAGE_SPLI
     roles = {name: sorted(int(run) for run in roles[name]) for name in names}
     profile = profile.assign(role=profile.run_number.map(membership),
                              common_test=profile.run_number.isin(common))
-    destination = OUT/'dataset'/campaign/'pu_coverage'
+    destination = DATASET_OUT/'pu_coverage'
     destination.mkdir(parents=True, exist_ok=True)
     text = profile.to_csv(index=False)
     (destination/'run_profiles.csv').write_text(text)
@@ -589,6 +602,8 @@ def load_dataset(root=DIALS, *, split=True, years=None, prompt_reco=False, quali
     runs = pd.DataFrame(cached_runs(root), columns=["dataset", "run_number"])
     if split or prompt_reco or quality_split:
         runs = runs.loc[runs.dataset.str.contains(PROMPT_RECO_PATTERN, na=False)].copy()
+        run_eras = runs.dataset.str.extract(r"Run(20\d\d[A-Z])")[0]
+        runs = runs.loc[~run_eras.isin(EXCLUDED_ERAS)].copy()
     run_years = runs.dataset.str.extract(r"/Run(20\d\d)")[0]
     if years is not None:
         runs = runs.loc[run_years.isin([str(year) for year in _years(years)])].copy()
@@ -598,6 +613,17 @@ def load_dataset(root=DIALS, *, split=True, years=None, prompt_reco=False, quali
     if run_years.isna().any():
         raise ValueError("Cannot determine DCS year from a cached dataset name")
     selected_years = sorted(run_years.astype(int).unique().tolist())
+    if split or prompt_reco or quality_split:
+        excluded_runs = set(EXCLUDED_LOW_PU_RUNS)
+        if EXCLUDE_LOW_PU_JSON:
+            excluded_runs |= load_low_pu_runs(selected_years)
+        low_pu_mask = runs.run_number.isin(excluded_runs)
+        if low_pu_mask.any():
+            print(f"Excluded {int(low_pu_mask.sum())} known Low-PU runs", flush=True)
+            runs = runs.loc[~low_pu_mask].copy()
+            if runs.empty:
+                raise ValueError("No runs remain after excluding known Low-PU runs")
+            selected_years = sorted(runs.dataset.str.extract(r"/Run(20\d\d)")[0].astype(int).unique().tolist())
     if (split or prompt_reco or quality_split) and runs.run_number.duplicated(keep=False).any():
         repeated = runs.loc[runs.run_number.duplicated(keep=False), ["run_number", "dataset"]]
         raise ValueError("Multiple PromptReco processings for the same run; select one cache processing "
@@ -690,6 +716,15 @@ def load_dataset(root=DIALS, *, split=True, years=None, prompt_reco=False, quali
             print(f"Loaded {index}/{len(runs)} runs", flush=True)
     frame = pd.concat(frames, ignore_index=True)[IDS + ["era", "label", "split", "eta_entries"]]
     frame = frame.join(select(frame, intervals, root_entries[:, MODEL_MES.index(phi_me)]))
+    dcs_mask = frame.dcs_pass.to_numpy(dtype=bool)
+    excluded_dcs = int((~dcs_mask).sum())
+    if excluded_dcs:
+        frame = frame.loc[dcs_mask].reset_index(drop=True)
+        features = features[dcs_mask]
+        histograms = [histogram[dcs_mask] for histogram in histograms]
+        totals = totals[dcs_mask]
+        root_entries = root_entries[dcs_mask]
+        print(f'Excluded {excluded_dcs:,} LS outside DCS-only JSON', flush=True)
     frame = frame.join(load_rr_muon(frame))
     frame['label'] = frame.rr_label
     components = load_rr_components(frame)
@@ -713,7 +748,8 @@ def load_dataset(root=DIALS, *, split=True, years=None, prompt_reco=False, quali
             "root_entries": root_entries, "axes": axes,
             "features": features, "me_names": list(MODEL_MES),
             "campaign": campaign, "quality_sources": quality_sources(selected_years),
-            "run_split": {name: sorted(int(run) for run in members & set(runs.run_number))
+            "excluded_dcs_ls": excluded_dcs,
+            "run_split": {name: sorted(int(run) for run in members & set(frame.run_number))
                           for name, members in run_split.items()}}
     positive_eta = dataset['frame'].eta_entries.gt(0).to_numpy()
     excluded = int((~positive_eta).sum())
@@ -724,7 +760,33 @@ def load_dataset(root=DIALS, *, split=True, years=None, prompt_reco=False, quali
         dataset['histograms'] = [histogram[positive_eta] for histogram in histograms]
         dataset['totals'] = totals[positive_eta]
         dataset['root_entries'] = root_entries[positive_eta]
+        dataset['run_split'] = {name: sorted(int(run) for run in members & set(dataset['frame'].run_number))
+                                for name, members in run_split.items()}
         print(f'Excluded {excluded:,} LS with zero Global Muon eta ROOT entries', flush=True)
+    oms_tables = []
+    for year in selected_years:
+        oms_path = OMS_DATA / f'{year}.json'
+        if oms_path.is_file():
+            table = pd.DataFrame(json.loads(oms_path.read_text())['lumisections'])
+            oms_tables.append(table[['run_number', 'lumisection_number', 'pileup', 'recorded_lumi_per_lumisection']])
+    if len(oms_tables) == len(selected_years):
+        oms = pd.concat(oms_tables, ignore_index=True).rename(columns={'lumisection_number': 'ls_number'})
+        matched = dataset['frame'][['run_number', 'ls_number']].merge(
+            oms, on=['run_number', 'ls_number'], how='left', validate='many_to_one', sort=False)
+        lumi = matched.recorded_lumi_per_lumisection.to_numpy(dtype=float)
+        pileup = matched.pileup.to_numpy(dtype=float)
+        valid_oms = np.isfinite(lumi) & (lumi >= 0) & np.isfinite(pileup) & (pileup >= 0)
+        excluded_oms = int((~valid_oms).sum())
+        dataset['excluded_missing_oms_ls'] = excluded_oms
+        if excluded_oms:
+            dataset['frame'] = dataset['frame'].loc[valid_oms].reset_index(drop=True)
+            dataset['features'] = dataset['features'][valid_oms]
+            dataset['histograms'] = [histogram[valid_oms] for histogram in dataset['histograms']]
+            dataset['totals'] = dataset['totals'][valid_oms]
+            dataset['root_entries'] = dataset['root_entries'][valid_oms]
+            dataset['run_split'] = {name: sorted(int(run) for run in members & set(dataset['frame'].run_number))
+                                    for name, members in run_split.items()}
+            print(f'Excluded {excluded_oms:,} LS with missing OMS luminosity or pile-up', flush=True)
     if split or quality_split:
         dataset = apply_quality_splits(dataset, campaign=campaign)
     return dataset
@@ -760,7 +822,7 @@ def fingerprint(dataset):
     digest.update(frame[columns].to_csv(index=False).encode())
     if dataset.get('ls_grouping'):
         for year in years:
-            path = Path('data/oms')/f'{year}.json'
+            path = OMS_DATA/f'{year}.json'
             digest.update(hashlib.sha256(path.read_bytes()).digest())
     for hist in dataset['histograms']:
         digest.update(memoryview(np.ascontiguousarray(hist)))

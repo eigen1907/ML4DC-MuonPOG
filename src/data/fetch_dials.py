@@ -6,7 +6,7 @@ import sys
 
 import pyarrow.parquet as pq
 
-from scripts.models.config import DIALS, dials_folder
+from src.config import DIALS, dials_folder
 
 
 def dials_client():

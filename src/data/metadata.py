@@ -12,9 +12,15 @@ from urllib.parse import parse_qsl, urlsplit
 
 import requests
 
-from scripts.models.config import cached_runs
+from src.config import (DCS_DATA, GOLDEN_JSON_DATA, MUON_JSON_DATA, OMS_DATA, RR_DATA, cached_runs)
 
-DATA = Path("data")
+METADATA_DIRS = {
+    "dcs": DCS_DATA,
+    "muon_json": MUON_JSON_DATA,
+    "golden_json": GOLDEN_JSON_DATA,
+    "oms": OMS_DATA,
+    "rr": RR_DATA,
+}
 OMS = "https://cmsoms.cern.ch/agg/api/v1/"
 RR = "https://cmsrunregistry.web.cern.ch/api"
 OMS_FIELDS = (
@@ -38,7 +44,7 @@ def json_response(response):
 
 
 def metadata_path(source, year):
-    return DATA/source/f"{year}.json"
+    return METADATA_DIRS[source]/f"{year}.json"
 
 
 def write_json(path, value):
@@ -101,7 +107,7 @@ def muon_collect(years, *, session=None):
     downloaded raw snapshot can be identified later.
     """
     session = session or requests.Session()
-    provenance_path = DATA/'muon_json'/'sources.json'
+    provenance_path = MUON_JSON_DATA/'sources.json'
     provenance = json.loads(provenance_path.read_text()) if provenance_path.is_file() else {}
     for year in years:
         if year not in (2024, 2025, 2026):
@@ -116,18 +122,18 @@ def muon_collect(years, *, session=None):
                       if (match := pattern.fullmatch(name))]
         if not candidates:
             raise ValueError(f'No official Muon certification JSON found for {year}')
-        targets = [(max(candidates)[2], DATA/'muon_json'/f'{year}.json')]
+        targets = [(max(candidates)[2], MUON_JSON_DATA/f'{year}.json')]
         if year == 2025:
             low_pu = next((name for preferred in ('2025_lowpu_updated.json', '2025_lowpu.json')
                            for name in names if name.lower() == preferred), None)
             if low_pu is None:
                 raise ValueError('No official 2025 low-PU certification JSON found')
-            targets.append((low_pu, DATA/'muon_json'/'2025_lowPU.json'))
+            targets.append((low_pu, MUON_JSON_DATA/'2025_lowPU.json'))
         if year == 2026:
             low_pu = [name for name in names if name.lower() == f'cert_collisions{year}_lowpu.json']
             if len(low_pu) != 1:
                 raise ValueError('Expected one official 2026 low-PU certification JSON')
-            targets.append((low_pu[0], DATA/'muon_json'/'2026_lowPU.json'))
+            targets.append((low_pu[0], MUON_JSON_DATA/'2026_lowPU.json'))
         for name, path in targets:
             response = session.get(base + name, timeout=60)
             if (year == 2025 and name.lower() == '2025_lowpu_updated.json'
@@ -149,7 +155,7 @@ def muon_collect(years, *, session=None):
 def golden_collect(years, *, session=None):
     """Save the latest official annual Golden JSON verbatim, without alternatives."""
     session = session or requests.Session()
-    provenance_path = DATA/'golden_json'/'sources.json'
+    provenance_path = GOLDEN_JSON_DATA/'sources.json'
     provenance = json.loads(provenance_path.read_text()) if provenance_path.is_file() else {}
     for year in years:
         if year not in (2024, 2025, 2026):
@@ -371,7 +377,7 @@ def selected_runs(years=None):
     if cached:
         return sorted(cached)
     paths = ([metadata_path("rr", year) for year in years] if years else
-             sorted((DATA/"rr").glob("[0-9][0-9][0-9][0-9].json")))
+             sorted(RR_DATA.glob("[0-9][0-9][0-9][0-9].json")))
     runs = {int(run["run_number"]) for path in paths if path.exists()
             for run in json.loads(path.read_text())["runs"]}
     if runs:
