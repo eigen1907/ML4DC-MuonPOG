@@ -7,11 +7,11 @@ import mplhep as hep
 import numpy as np
 import pandas as pd
 
-from scripts.models.config import OUT
+from src.config import DATASET_OUT, GMM_AE, PREDICT_OUT, PREFIT_OUT, SLIDES_OUT, TRAIN_OUT
 
 
 def save(fig, name):
-    folder = OUT / 'plots' / 'slides'
+    folder = SLIDES_OUT / 'figures'
     folder.mkdir(parents=True, exist_ok=True)
     path = folder / f'{name}.png'
     fig.savefig(path, dpi=200, bbox_inches='tight')
@@ -76,10 +76,10 @@ def quality_selection(frame):
 
 def gaussian_count_selection():
     """Redraw the completed held-out scan without fitting any candidate."""
-    from scripts.models.complexity import CANDIDATES, choose_components
-    from scripts.plotting.scores import ME_COLORS, ME_LABELS
+    from src.prefit.complexity import CANDIDATES, choose_components
+    from src.plotting.scores import ME_COLORS, ME_LABELS
 
-    source = OUT / 'dataset' / '02_json_dcs_rr_muon' / 'complexity'
+    source = PREFIT_OUT / 'complexity'
     summary = pd.read_csv(source / 'summary.csv')
     recomputed = choose_components(pd.read_csv(source / 'validation.csv'))
     pd.testing.assert_frame_equal(summary, recomputed, check_exact=False, rtol=1e-10)
@@ -115,12 +115,12 @@ def prefit_features():
     import json
 
     from matplotlib.colors import LinearSegmentedColormap
-    from scripts.models.core import load_checkpoint
-    from scripts.models.free_gaussian import component_parameters, decode_free, parameter_slices
-    from scripts.plotting.components import (axis_label, cached_prefit_rows, load_histograms,
-                                             observation_basis, smooth_gaussians)
+    from src.models.core import load_checkpoint
+    from src.prefit.free_gaussian import component_parameters, decode_free, parameter_slices
+    from src.plotting.components import (axis_label, cached_prefit_rows, load_histograms,
+                                     observation_basis, smooth_gaussians)
 
-    source = OUT / 'predict' / '02_json_dcs_rr_muon' / 'ls_group_1pb' / '03_ae_gmm_deviance'
+    source = PREDICT_OUT / 'ls_group_1pb' / GMM_AE
     metadata = json.loads((source / 'metrics.json').read_text())
     _, saved, _ = load_checkpoint(source / metadata['checkpoint'])
     canonical = pd.read_parquet(source / 'scores.parquet')
@@ -199,9 +199,9 @@ def model_architecture():
     from matplotlib.patches import Circle, FancyBboxPatch, Polygon
     import torch
 
-    from scripts.models.core import load_checkpoint, restore_model
+    from src.models.core import load_checkpoint, restore_model
 
-    source = OUT / 'model' / '02_json_dcs_rr_muon' / 'ls_group_1pb' / '03_ae_gmm_deviance'
+    source = TRAIN_OUT / 'ls_group_1pb' / GMM_AE
     spec, saved, _ = load_checkpoint(source)
     model = restore_model(spec, saved)
     layers = [layer for layer in model.modules() if isinstance(layer, torch.nn.Linear)]
@@ -273,7 +273,7 @@ def model_architecture():
                                      (centers[2]+.05, 16.05, colors[3], 'DECODER')):
         ax.plot([first, first, last, last], [-3.65, -3.83, -3.83, -3.65], color=color, linewidth=1.5)
         ax.text((first+last)/2, -4.22, label, ha='center', va='center', color=color)
-    folder = OUT / 'plots' / 'slides'
+    folder = SLIDES_OUT / 'figures'
     folder.mkdir(parents=True, exist_ok=True)
     fig.savefig(folder / 'model_architecture.svg', bbox_inches='tight')
     save(fig, 'model_architecture')
@@ -284,9 +284,9 @@ def model_architecture():
 def model_objective():
     """Show the original-bin target and decoded prediction entering the loss."""
     from matplotlib.patches import FancyArrowPatch, FancyBboxPatch
-    from scripts.models.core import load_checkpoint
+    from src.models.core import load_checkpoint
 
-    source = OUT / 'model' / '02_json_dcs_rr_muon' / 'ls_group_1pb' / '03_ae_gmm_deviance'
+    source = TRAIN_OUT / 'ls_group_1pb' / GMM_AE
     _, saved, _ = load_checkpoint(source)
     assert saved['settings']['loss'] == 'input_histogram_deviance'
     assert saved['settings'].get('loss_normalization') is None
@@ -317,7 +317,7 @@ def model_objective():
         ax.add_patch(FancyArrowPatch(first, last, arrowstyle='-|>', mutation_scale=20,
                                      linewidth=1.5, color=color))
     ax.text(3.4, 3.88, r'$N=\sum_b n_b$', ha='left', va='center', color='#5268cc')
-    folder = OUT / 'plots' / 'slides'
+    folder = SLIDES_OUT / 'figures'
     folder.mkdir(parents=True, exist_ok=True)
     fig.savefig(folder / 'model_objective.svg', bbox_inches='tight')
     save(fig, 'model_objective')
@@ -325,7 +325,7 @@ def model_objective():
 
 def main():
     frame = pd.read_parquet(
-        OUT / 'dataset' / '02_json_dcs_rr_muon' / 'ls_no_group' / 'ls_splits.parquet',
+        DATASET_OUT / 'ls_no_group' / 'ls_splits.parquet',
         columns=['dataset', 'run_number', 'ls_number', 'eta_entries',
                  'rr_muon_status', 'dcs_pass', 'rr_dcs_pass', 'split'])
     assert not frame.duplicated(['run_number', 'ls_number']).any()

@@ -3,6 +3,7 @@
 import argparse
 import json
 from pathlib import Path
+import shutil
 
 import matplotlib.pyplot as plt
 from matplotlib.collections import PathCollection
@@ -11,7 +12,9 @@ import numpy as np
 import pandas as pd
 from PIL import Image
 
-from scripts.models.config import CAMPAIGNS, IDS, MAIN_PREDICTIONS, MODEL_MES, OUT
+from src.config import (CAMPAIGNS, DEFAULT_CAMPAIGN, FLOW_MATCHING, IDS, MAIN_PREDICTIONS,
+                        MODEL_MES, PLOTS_MODEL_OUT, PREDICT_OUT, REFERENCE_SCORE, SUMMARY_OUT,
+                        TRAIN_OUT)
 
 
 LS_COLORS = {"Good": "#27834b", "DCS-only Bad": "#8056b3", "RR-muon Unknown": "#e69f00",
@@ -30,6 +33,14 @@ ME_COLORS = {'relPFIso_R03': '#1f77b4', 'GlbMuon_Glb_eta': '#ff7f0e',
              'GlbGlbMuon_HM': '#9467bd', 'GlbGlbMuon_LM': '#8c564b',
              'NumberOfMeanRecHitsPerTrack_glb': '#e377c2',
              'NumberOfValidRecHitsPerTrack_sta': '#7f7f7f'}
+
+
+def independent_test(frame):
+    """Retain strictly held-out Test runs, excluding same-run development fragments."""
+    mask = frame.split.eq('test')
+    if 'test_group' in frame:
+        mask &= frame.test_group.ne('same_run_test')
+    return frame.loc[mask]
 
 
 def entries_plot_mask(frame):
@@ -57,17 +68,17 @@ def quality_labels(frame):
     return pd.Series(labels, index=frame.index, name='quality_label')
 
 
-def campaign_categories(campaign):
+def campaign_categories(campaign, frame=None):
     """Ordered display categories for the campaign's actual Good conditions."""
     if campaign not in CAMPAIGNS:
         raise ValueError('Expected a supported quality campaign for display labels')
     categories = {'good': ('Good', '#27834b')}
-    if campaign == '02_json_dcs_rr_muon':
+    if frame is not None and (~frame.dcs_pass.fillna(False).astype(bool)).any():
         categories['json_bad'] = ('DCS JSON Bad', '#8056b3')
-    elif campaign == '03_json_golden_rr_all':
-        categories['json_bad'] = ('Golden JSON Bad', '#8056b3')
-    categories['rr_bad'] = ('RR (all required) Bad' if campaign == '03_json_golden_rr_all'
-                             else 'RR Muon Bad', '#c43c3c')
+    categories['rr_notset'] = ('Muon NOTSET', '#e69f00')
+    if frame is not None and (~frame.rr_muon_status.fillna('MISSING').isin(('GOOD', 'BAD', 'NOTSET'))).any():
+        categories['rr_missing'] = ('Muon MISSING', '#00a6a6')
+    categories['rr_bad'] = ('Muon Bad', '#c43c3c')
     return categories
 
 
@@ -77,19 +88,16 @@ def campaign_labels(frame, campaign):
     Bad means the required criterion did not pass, including non-GOOD RR states.
     These labels do not replace the operational labels used by saved evaluations.
     """
-    categories = campaign_categories(campaign)
-    rr_pass = (frame.rr_all_pass.fillna(False).astype(bool)
-               if campaign == '03_json_golden_rr_all' else frame.rr_muon_status.eq('GOOD').fillna(False))
-    if campaign == '02_json_dcs_rr_muon':
-        json_pass = frame.dcs_pass.fillna(False).astype(bool)
-    elif campaign == '03_json_golden_rr_all':
-        json_pass = frame.golden_json_pass.fillna(False).astype(bool)
-    else:
-        json_pass = pd.Series(True, index=frame.index)
+    categories = campaign_categories(campaign, frame)
+    status = frame.rr_muon_status.fillna('MISSING')
+    dcs_pass = frame.dcs_pass.fillna(False).astype(bool)
     labels = pd.Series('Good', index=frame.index, name='campaign_quality_label')
     if 'json_bad' in categories:
-        labels.loc[~json_pass] = categories['json_bad'][0]
-    labels.loc[~rr_pass] = categories['rr_bad'][0]
+        labels.loc[~dcs_pass] = categories['json_bad'][0]
+    if 'rr_missing' in categories:
+        labels.loc[~status.isin(('GOOD', 'BAD', 'NOTSET'))] = categories['rr_missing'][0]
+    labels.loc[status.eq('NOTSET')] = categories['rr_notset'][0]
+    labels.loc[status.eq('BAD')] = categories['rr_bad'][0]
     if 'campaign_pass' in frame:
         np.testing.assert_array_equal(labels.eq('Good'), frame.campaign_pass.fillna(False).astype(bool))
     return labels
@@ -100,7 +108,7 @@ def save(fig, path):
     path.parent.mkdir(parents=True, exist_ok=True)
     score_plot = any(part.startswith('score_') for part in path.parts)
     metadata = {}
-    if any(part.startswith('score_over_') for part in path.parts):
+    if any(part.startswith('score_vs_') for part in path.parts):
         ax = fig.axes[0]
         if 'ls_no_group' in path.parts:
             reference = Path(*(part if part != 'ls_no_group' else 'ls_group_1pb' for part in path.parts))
@@ -244,7 +252,7 @@ def _distribution(frame, threshold, path, log=True, *, campaign, label="Test"):
     bins = np.geomspace(*limits, 61) if log else np.linspace(*limits, 61)
     fig, ax = plt.subplots(figsize=SCORE_FIGSIZE, layout="constrained")
     labels = campaign_labels(frame, campaign)
-    for status, color in campaign_categories(campaign).values():
+    for status, color in campaign_categories(campaign, frame).values():
         selected = values[labels.eq(status)]
         scored = np.isfinite(selected)
         visible = scored & ((selected > 0) if log else True)
@@ -262,12 +270,12 @@ def _distribution(frame, threshold, path, log=True, *, campaign, label="Test"):
 
 
 def label_score_views(frame, threshold, folder, *, campaign, label="Test", timeline=False):
-    """Draw every scored Test observation and each campaign category separately."""
+    """Draw all independent Test labels together, Good only, and non-Good only."""
     hep.style.use("CMS")
     frame = _ordered(frame)
     folder = Path(folder)
     values = _values(frame, threshold)
-    categories = campaign_categories(campaign)
+    categories = campaign_categories(campaign, frame)
     labels = campaign_labels(frame, campaign)
     entries = frame.eta_entries.to_numpy(dtype=float, na_value=np.nan)
     if (entries[np.isfinite(entries)] < 0).any():
@@ -280,15 +288,22 @@ def label_score_views(frame, threshold, folder, *, campaign, label="Test", timel
     x_high = max(1., float(entries[finite].max()) if finite.any() else 0.)
     x_low = .9*float(entries[finite].min()) if grouped and finite.any() else 0.
     y_high = max(1.1, float(values[finite].max()) if finite.any() else 0.)
-    expected = set()
     visible = finite & ((values > 0) if timeline else True)
-    for name in ('all', *categories):
+    bad_categories = {key: value for key, value in categories.items() if key != 'good'}
+    views = [
+        ('by_label.png', categories),
+        ('by_label_good_only.png', {'good': categories['good']}),
+        ('by_label_bad_only.png', bad_categories),
+    ]
+    for filename, shown in views:
+        has_points = any((finite & labels.eq(status).to_numpy()).any() for status, _ in shown.values())
+        if not has_points:
+            (folder/filename).unlink(missing_ok=True)
+            continue
         fig, ax = plt.subplots(figsize=SCORE_FIGSIZE, layout="constrained")
-        shown = categories if name == 'all' else {name: categories[name]}
         for status, color in shown.values():
             selected = visible & labels.eq(status).to_numpy()
-            count = int((finite & labels.eq(status).to_numpy()).sum())
-            if name == 'all' and not count:
+            if not (finite & labels.eq(status).to_numpy()).any():
                 continue
             ax.scatter(x[selected], values[selected], s=SCORE_POINT_SIZE, color=color, alpha=.9,
                        linewidths=0, rasterized=True, label=status)
@@ -302,19 +317,11 @@ def label_score_views(frame, threshold, folder, *, campaign, label="Test", timel
             ax.set(xlabel='Entries', xlim=(x_low, x_high), ylim=(SCORE_MIN, y_high))
         ax.set_ylabel('Score')
         ax.axhline(1, color="black", linestyle="--")
-        if ax.get_legend_handles_labels()[0]:
-            inside_legend(ax, ncol=3, resize=False)
+        handles, _ = ax.get_legend_handles_labels()
+        if handles:
+            inside_legend(ax, ncol=min(len(handles), 4), resize=False)
         hep.cms.label(ax=ax, text="Work in Progress", data=True, com=None, rlabel=label)
-        filename = name+'.png'
-        if name == 'all':
-            save(fig, folder.parent/(folder.name+'.png'))
-        else:
-            expected.add(filename)
-            save(fig, folder/filename)
-    (folder.parent/(folder.name+'_log.png')).unlink(missing_ok=True)
-    for old in folder.glob('*.png'):
-        if old.name not in expected:
-            old.unlink()
+        save(fig, folder/filename)
 
 
 def dominant_me(frame, me_names=None, me_scales=None):
@@ -376,9 +383,8 @@ def driver_score_views(frame, threshold, folder, *, label="Test", me_names=None,
         if handles:
             inside_legend(ax, ncol=max(3, (len(handles)+1)//2), resize=False)
         hep.cms.label(ax=ax, text='Work in Progress', data=True, com=None, rlabel=label)
-        axis_name = 'ls' if timeline else 'entries'
-        save(fig, folder/f'score_over_{axis_name}_driver.png')
-    (folder/'score_driver.png').unlink(missing_ok=True)
+        axis_folder = folder/('score_vs_ls' if timeline else 'score_vs_entries')
+        save(fig, axis_folder/'by_driver_me.png')
 
 
 def confusion_view(frame, threshold, path, *, campaign, label="Test"):
@@ -386,7 +392,7 @@ def confusion_view(frame, threshold, path, *, campaign, label="Test"):
     hep.style.use("CMS")
     values = frame.anomaly_score.to_numpy(dtype=float, na_value=np.nan)
     labels = campaign_labels(frame, campaign)
-    categories = campaign_categories(campaign)
+    categories = campaign_categories(campaign, frame)
     statuses = [status for status, _ in categories.values()]
     counts = np.array([[int((labels.eq(status) & np.isfinite(values) & (values <= threshold)).sum()),
                         int((labels.eq(status) & np.isfinite(values) & (values > threshold)).sum())]
@@ -411,29 +417,36 @@ def confusion_view(frame, threshold, path, *, campaign, label="Test"):
     save(fig, path)
 
 
+def cleanup_legacy_plots(folder):
+    """Remove obsolete pre-reorganization score_over_* plot files and folders."""
+    folder = Path(folder)
+    if not folder.is_dir():
+        return
+    for old in folder.glob('score_over_*'):
+        if old.is_dir():
+            shutil.rmtree(old)
+        else:
+            old.unlink()
+
+
 def plot_stage(scores, history, threshold, folder, *, me_names=None, me_scales=None, campaign=None):
-    """Write the complete Test cohort and an optional training loss curve."""
+    """Write independent Test score views and an optional training loss curve."""
     hep.style.use("CMS")
     scores = scores.assign(quality_label=quality_labels(scores))
     folder = Path(folder)
-    campaign = campaign or next((name for name in CAMPAIGNS if name in folder.parts), None)
-    if campaign is None:
-        raise ValueError('Pass the quality campaign when using a custom plot directory')
-    test = _ordered(scores.loc[scores.split.eq("test")])
+    cleanup_legacy_plots(folder)
+    campaign = campaign or next((name for name in CAMPAIGNS if name in folder.parts), DEFAULT_CAMPAIGN)
+    test = _ordered(independent_test(scores))
     period = _period(_years(test))
     label = f"{period} Test" if period and period != "2025" else "Test"
     cohort = (history or {}).get('cohort_label') or ('Grouped LS' if 'n_ls' in scores else None)
     if cohort:
         label = label.replace('Test', f'Test ({cohort})', 1)
     _distribution(test, threshold, folder/'score_distribution.png', campaign=campaign, label=label)
-    for suffix in ('', '_log'):
-        (folder/'score_over_ls'/f'test{suffix}.png').unlink(missing_ok=True)
-        (folder/'score'/f'distributions{suffix}.png').unlink(missing_ok=True)
     confusion_view(test, threshold, folder / "confusion_matrix.png",
                    campaign=campaign, label=label)
-    (folder / "confusion_matrix_additional.png").unlink(missing_ok=True)
-    label_score_views(test, threshold, folder/'score_over_entries_label', campaign=campaign, label=label)
-    label_score_views(test, threshold, folder/'score_over_ls_label', campaign=campaign, label=label, timeline=True)
+    label_score_views(test, threshold, folder/'score_vs_entries', campaign=campaign, label=label)
+    label_score_views(test, threshold, folder/'score_vs_ls', campaign=campaign, label=label, timeline=True)
     if any(name.startswith('term_') for name in test):
         driver_score_views(test, threshold, folder,
                            label=label, me_names=me_names, me_scales=me_scales)
@@ -482,14 +495,14 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input", type=Path, nargs="+", default=[MAIN_PREDICTIONS], help="One or more prediction directories from the same checkpoint")
     parser.add_argument("--checkpoint", type=Path, help="Checkpoint file or directory for the loss curve")
-    parser.add_argument("--output", type=Path, help="Plot directory; default: mirror the input path under output/plots")
+    parser.add_argument("--output", type=Path, help="Plot directory; default: mirror the input path under output/plots/models")
     args = parser.parse_args()
     if len(args.input) > 1 and args.output is None:
         parser.error("Use --output when combining prediction directories")
     records = [json.loads((folder / "metrics.json").read_text()) for folder in args.input]
     metrics = records[0]
     candidates = [(folder / record["checkpoint"] if record.get("checkpoint")
-                   else OUT / "model" / (record.get("experiment") or folder.name))
+                   else TRAIN_OUT / (record.get("experiment") or folder.name))
                   for folder, record in zip(args.input, records)]
     if any(record.get(key) != metrics.get(key) for record in records[1:]
            for key in ("experiment", "threshold", "quantile", "signature", "split_policy")):
@@ -503,20 +516,20 @@ def main():
     if checkpoint is None and candidates[0].exists():
         checkpoint = candidates[0]
     history = (history_for(checkpoint) if checkpoint is not None
-               and metrics.get('experiment') != '00_ref_score' else None)
-    if args.output is not None:
-        output = args.output
-    else:
-        try:
-            relative = args.input[0].resolve().relative_to((OUT / "predict").resolve())
-        except ValueError:
-            relative = Path(args.input[0].name)
-        output = OUT / 'plots' / relative
+               and metrics.get('experiment') != REFERENCE_SCORE else None)
+    try:
+        relative = args.input[0].resolve().relative_to(PREDICT_OUT.resolve())
+    except ValueError:
+        relative = Path(args.input[0].name)
+    output = args.output if args.output is not None else PLOTS_MODEL_OUT / relative
     if metrics.get('score_mode') == 'norm_max':
-        reference = pd.read_csv(args.input[0]/'scales.csv')
+        scales_path = SUMMARY_OUT / relative / 'scales.csv'
+        if not scales_path.is_file():
+            scales_path = args.input[0] / 'scales.csv'
+        reference = pd.read_csv(scales_path)
         me_names, me_scales = reference.ME.tolist(), reference.normal_MSE_q975.to_numpy(float)
-    elif checkpoint is not None and metrics.get('experiment') != '05_flow_matching':
-        from scripts.models.core import load_checkpoint
+    elif checkpoint is not None and metrics.get('experiment') != FLOW_MATCHING:
+        from src.models.core import load_checkpoint
 
         _, saved, _ = load_checkpoint(checkpoint)
         me_names, me_scales = saved['me_names'], saved.get('me_scales')

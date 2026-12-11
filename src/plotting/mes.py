@@ -9,8 +9,8 @@ import mplhep as hep
 import numpy as np
 import pandas as pd
 
-from scripts.models.config import EXAMPLES, OUT, PROMPT_RECO_PATTERN, REGIONS, cached_runs, dials_folder
-from scripts.data.dials import load_run_labels
+from src.config import EXAMPLES, PROMPT_RECO_PATTERN, REGIONS, SLIDES_OUT, cached_runs, dials_folder
+from src.dataset.dials import load_run_labels
 
 
 def plot_me(input_paths: list[Path], region: str | None = None) -> None:
@@ -56,9 +56,9 @@ def plot_me(input_paths: list[Path], region: str | None = None) -> None:
     elif short_me == "NumberOfValidRecHitsPerTrack_sta":
         axis_label = "Valid hits / track"
     if region:
-        out = (OUT/"plots/mes/good_but_anomaly") / region / f"{input_paths[0].stem}.png"
+        out = (SLIDES_OUT/"mes/good_but_anomaly") / region / f"{input_paths[0].stem}.png"
     else:
-        out = (OUT/"plots/mes") / status.lower() / str(run) / f"{input_paths[0].stem}.png"
+        out = (SLIDES_OUT/"mes") / status.lower() / str(run) / f"{input_paths[0].stem}.png"
     out.parent.mkdir(parents=True, exist_ok=True)
     hep.style.use("CMS")
 
@@ -122,7 +122,7 @@ def plot_entries(input_paths: list[Path], region: str | None = None) -> None:
                 for number in frame.run_number.unique()}
     status = next(iter(statuses)) if len(statuses) == 1 else "Mixed"
     relative = Path("good_but_anomaly") / region if region else Path(status.lower()) / str(run)
-    out = (OUT/"plots/mes") / relative / "entries.png"
+    out = (SLIDES_OUT/"mes") / relative / "entries.png"
     out.parent.mkdir(parents=True, exist_ok=True)
     rlabel = f"Group {region}" if region else f"Run {run}"
     rlabel += f" ({status}), {era}"

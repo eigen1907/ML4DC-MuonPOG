@@ -11,10 +11,10 @@ import numpy as np
 import pandas as pd
 import torch
 
-from scripts.models.config import (DEFAULT_CAMPAIGN, GMM_DEVIANCE, GMM_ME_NORM_DEVIANCE,
-                                   IDS, OUT, dials_folder)
-from scripts.data.grouping import recorded_pileup
-from scripts.plotting.scores import inside_legend, save, scatter_legend
+from src.config import (DATASET_OUT, DEFAULT_CAMPAIGN, DEFAULT_LS_MODE, GMM_AE, IDS, OMS_DATA,
+                        PLOTS_DATASET_OUT, TRAIN_OUT, dials_folder)
+from src.dataset.grouping import recorded_pileup
+from src.plotting.scores import inside_legend, save, scatter_legend
 
 
 PT_ME = 'Muons__MuonRecoAnalyzer__GlbMuon_Glb_pt'
@@ -32,7 +32,7 @@ def diagnostic_pileup(frame):
         selected = frame.loc[native_zero]
         lookup = {}
         for year in selected.era.str[:4].unique():
-            raw = json.loads((Path('data/oms')/f'{year}.json').read_text())['lumisections']
+            raw = json.loads((OMS_DATA/f'{year}.json').read_text())['lumisections']
             wanted = set(zip(selected.run_number, selected.ls_number))
             for row in raw:
                 key = (row['run_number'], row['lumisection_number'])
@@ -91,7 +91,7 @@ def pt_moments(frame):
 def coverage_table(frame, native, saved):
     """Count independent runs and observations for each dataset role."""
     rows = []
-    from scripts.data.dials import PU_EDGES, PU_BIN_LABELS
+    from src.dataset.dials import PU_EDGES, PU_BIN_LABELS
 
     for role, label in (('train', 'Train'), ('validation', 'Validation'),
                         ('complexity_fit', 'Complexity fitting'),
@@ -126,7 +126,7 @@ def coverage_table(frame, native, saved):
 
 def pu_comparison(current, baseline):
     """Compare condition coverage, without consulting ME contents or alarm scores."""
-    from scripts.data.dials import PU_EDGES, PU_BIN_LABELS
+    from src.dataset.dials import PU_EDGES, PU_BIN_LABELS
 
     records = []
     for name, frame in (('Baseline', baseline), ('Current', current)):
@@ -145,7 +145,7 @@ def pu_comparison(current, baseline):
 
 
 def plot_pu_comparison(table, destination):
-    from scripts.data.dials import PU_EDGES, PU_BIN_LABELS
+    from src.dataset.dials import PU_EDGES, PU_BIN_LABELS
 
     fig, axes = plt.subplots(1, 2, figsize=(13, 6.5), layout='constrained')
     labels = ([f'<{PU_EDGES[1]:g}']
@@ -207,13 +207,11 @@ def plot_coverage(frame, output):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--input', type=Path,
-        default=OUT/'dataset'/DEFAULT_CAMPAIGN/'ls_group_1pb')
+        default=DATASET_OUT/DEFAULT_LS_MODE)
     args = parser.parse_args()
-    relative = args.input.resolve().relative_to((OUT/'dataset').resolve())
-    checkpoints = [OUT/'model'/relative/name/'model.pt'
-                   for name in (GMM_ME_NORM_DEVIANCE, GMM_DEVIANCE)]
-    checkpoint = next((path for path in checkpoints if path.is_file()), checkpoints[0])
-    native_path = args.input.parent/'ls_no_group/ls_splits.parquet'
+    relative = args.input.resolve().relative_to(DATASET_OUT.resolve())
+    checkpoint = TRAIN_OUT/relative/GMM_AE/'model.pt'
+    native_path = DATASET_OUT/'ls_no_group/ls_splits.parquet'
     paths = (args.input/'ls_splits.parquet', checkpoint)
     if native_path.is_file() and native_path != paths[0]:
         paths += (native_path,)
@@ -225,10 +223,10 @@ def main():
     if frame.empty or frame.duplicated(IDS).any() or not frame.campaign_pass.all():
         raise ValueError('Expected unique campaign-qualified fitting/evaluation observations')
     for year in frame.era.str[:4].unique():
-        path = Path('data/oms')/f'{year}.json'
+        path = OMS_DATA/f'{year}.json'
         protected[path] = hashlib.sha256(path.read_bytes()).hexdigest()
     if not {'n_ls', 'ls_end', 'recorded_lumi_pb'}.issubset(frame):
-        from scripts.data.grouping import _recorded_luminosity
+        from src.dataset.grouping import _recorded_luminosity
 
         if saved.get('ls_grouping'):
             raise ValueError('Grouped coverage needs the exact saved LS intervals')
@@ -240,21 +238,21 @@ def main():
     frame = frame.join(pt_moments(frame))
     columns = [*IDS, 'ls_end', 'n_ls', 'era', 'split',
                'pileup', 'pileup_source', 'recorded_lumi_pb', 'eta_entries', 'pt_native_count', 'pt_mean', 'pt_std']
-    destination = OUT/'dataset'/relative/'coverage'
-    output = OUT/'plots'/relative/'coverage'
+    destination = DATASET_OUT/relative/'coverage'
+    output = PLOTS_DATASET_OUT/relative/'coverage'
     destination.mkdir(parents=True, exist_ok=True)
     frame[columns].to_csv(destination/'observations.csv', index=False)
     summary = coverage_table(frame, native, saved)
     summary.to_csv(destination/'coverage.csv', index=False)
     plot_coverage(frame, output)
     if saved['campaign'] != DEFAULT_CAMPAIGN:
-        baseline_path = OUT/'dataset'/DEFAULT_CAMPAIGN/relative.name/'ls_splits.parquet'
+        baseline_path = DATASET_OUT/relative.name/'ls_splits.parquet'
         if baseline_path.is_file():
             protected[baseline_path] = hashlib.sha256(baseline_path.read_bytes()).hexdigest()
             baseline = pd.read_parquet(baseline_path)
             baseline = baseline.loc[baseline.split.isin(ROLES)].copy()
             if not {'n_ls', 'ls_end', 'recorded_lumi_pb'}.issubset(baseline):
-                from scripts.data.grouping import _recorded_luminosity
+                from src.dataset.grouping import _recorded_luminosity
 
                 baseline = baseline.assign(n_ls=1, ls_end=baseline.ls_number,
                                            recorded_lumi_pb=_recorded_luminosity(baseline))

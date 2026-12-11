@@ -10,7 +10,7 @@ import mplhep as hep
 import numpy as np
 import pandas as pd
 
-from scripts.models.config import DEFAULT_CAMPAIGN, OUT, TWO_FEATURE_AE
+from src.config import OMS_DATA, PLOTS_DATASET_OUT, PREDICT_OUT, TWO_FEATURE_AE
 
 
 LUMI_FIELD = 'recorded_lumi_per_lumisection'
@@ -154,7 +154,7 @@ def plot_lumi_pileup(frame, output):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--input', type=Path,
-                        default=OUT/'predict'/DEFAULT_CAMPAIGN/'ls_no_group'/TWO_FEATURE_AE,
+                        default=PREDICT_OUT/'ls_no_group'/TWO_FEATURE_AE,
                         help='Ungrouped prediction directory defining the original LS sample')
     args = parser.parse_args()
     path = args.input/'scores.parquet'
@@ -168,7 +168,7 @@ def main():
     frame['year'] = frame.era.str[:4].astype(int)
     metadata = []
     for year in sorted(frame.year.unique()):
-        raw = json.loads((Path('data/oms')/f'{year}.json').read_text())
+        raw = json.loads((OMS_DATA/f'{year}.json').read_text())
         table = pd.DataFrame(raw['lumisections']).rename(columns={'lumisection_number': 'ls_number'})
         metadata.append(table[keys + [LUMI_FIELD, 'pileup']].assign(year=year))
     metadata = pd.concat(metadata, ignore_index=True)
@@ -182,7 +182,7 @@ def main():
 
     # OMS values are integrated luminosities in pb^-1; do not multiply by LS duration.
     hep.style.use('CMS')
-    folder = OUT/'plots'/'metadata'
+    folder = PLOTS_DATASET_OUT/'luminosity'
     plot_distribution(frame, 'LS', folder/'luminosity_ls.png')
     # Use every OMS LS in each selected run, including LS excluded from ML.
     eras = frame[['run_number', 'era']].drop_duplicates()

@@ -4,6 +4,7 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
+import shutil
 
 import matplotlib.pyplot as plt
 from matplotlib.colors import LinearSegmentedColormap
@@ -12,18 +13,17 @@ import numpy as np
 import pandas as pd
 import torch
 
-from scripts.models.config import IDS, MAIN_PREDICTIONS, OUT, dials_folder
-from scripts.models.core import load_checkpoint, score_terms
-from scripts.models.free_gaussian import component_parameters, decode_free
-from scripts.models.gaussian import gaussian_bin_probabilities
-from scripts.models.histogram_statistics import count_statistics, deviance_bins, normalize_probability
-from scripts.models.preprocessing import model_features
-from scripts.plotting.scores import quality_labels
+from src.config import (IDS, MAIN_PREDICTIONS, PLOTS_MODEL_OUT, PREDICT_OUT, SUMMARY_OUT,
+                        dials_folder)
+from src.models.core import load_checkpoint, score_terms
+from src.prefit.free_gaussian import component_parameters, decode_free
+from src.prefit.gaussian import gaussian_bin_probabilities
+from src.prefit.histogram_statistics import count_statistics, deviance_bins, normalize_probability
+from src.models.preprocessing import model_features
+from src.plotting.scores import campaign_categories, campaign_labels, independent_test
 
 
 CASE_SCORE = 'deviance_max'
-CASE_QUALITIES = {'good': 'Good', 'rr_unknown': 'RR-muon Unknown',
-                  'dcs_bad': 'DCS-only Bad', 'rr_bad': 'RR-muon Bad'}
 
 
 def load_histograms(saved, frame):
@@ -53,7 +53,7 @@ def load_histograms(saved, frame):
 
 
 def inference(spec, saved, dataset):
-    from scripts.predict import predict_weights
+    from src.models.predict import predict_weights
 
     features, mask, owners, names = model_features(dataset, spec, saved['settings'], basis=saved['basis'])
     if list(names) != saved['features'] or not np.array_equal(owners, saved['feature_me']):
@@ -61,43 +61,13 @@ def inference(spec, saved, dataset):
     decoded = predict_weights(spec, saved, features, mask)
     predictions = decode_free(decoded, saved['basis'], saved['settings']['max_scale'])
     frame = dataset['frame']
-    if saved['settings']['loss'] == 'input_histogram_deviance':
-        statistics = [count_statistics(counts, predicted)
-                      for counts, predicted in zip(dataset['histograms'], predictions)]
-        terms = np.column_stack([item['deviance'] for item in statistics])
-        normalization = saved['settings'].get('loss_normalization')
-        if normalization in ('me', 'me_bin'):
-            if not np.allclose(terms, frame[[f'raw_term_{m}' for m in range(len(predictions))]],
-                               rtol=2e-4, atol=1e-6, equal_nan=True):
-                raise ValueError('Frozen inference does not reproduce stored raw deviance')
-            if normalization == 'me':
-                terms = terms/np.asarray(saved['me_loss_scales'])
-            else:
-                from scripts.models.histogram_statistics import weighted_deviance
-
-                terms = np.where(dataset['totals'] > 0, np.column_stack([
-                    weighted_deviance(counts, predicted, scale, me_scale)
-                    for counts, predicted, scale, me_scale in zip(dataset['histograms'], predictions,
-                                                                  saved['loss_scales'], saved['me_loss_scales'])]), np.nan)
-        pearson = np.column_stack([item['pearson'] for item in statistics])
-        if not np.allclose(pearson, frame[[f'pearson_{m}' for m in range(len(predictions))]],
-                          rtol=2e-4, atol=1e-6, equal_nan=True):
-            raise ValueError('Frozen inference does not reproduce stored Pearson statistics')
-    else:
-        from scripts.models.loss_normalization import histogram_error
-
-        valid = dataset['totals'] > 0
-        residuals = []
-        for me, (counts, predicted) in enumerate(zip(dataset['histograms'], predictions)):
-            target = np.divide(counts, counts.sum(1, keepdims=True),
-                               out=np.zeros_like(counts, dtype=float), where=valid[:, me, None])
-            residuals.append(target-predicted.astype(float))
-        terms = np.where(valid, np.column_stack([
-            histogram_error(delta, scale) for delta, scale in zip(residuals, saved['loss_scales'])]), np.nan)
-        raw_terms = np.where(valid, np.column_stack([histogram_error(delta) for delta in residuals]), np.nan)
-        if not np.allclose(raw_terms, frame[[f'raw_term_{m}' for m in range(len(predictions))]],
-                           rtol=2e-4, atol=1e-10, equal_nan=True):
-            raise ValueError('Frozen inference does not reproduce stored raw MSE terms')
+    statistics = [count_statistics(counts, predicted)
+                  for counts, predicted in zip(dataset['histograms'], predictions)]
+    terms = np.column_stack([item['deviance'] for item in statistics])
+    pearson = np.column_stack([item['pearson'] for item in statistics])
+    if not np.allclose(pearson, frame[[f'pearson_{m}' for m in range(len(predictions))]],
+                      rtol=2e-4, atol=1e-6, equal_nan=True):
+        raise ValueError('Frozen inference does not reproduce stored Pearson statistics')
     if not np.allclose(terms, frame[[f'term_{m}' for m in range(len(predictions))]],
                        rtol=2e-4, atol=1e-6, equal_nan=True):
         raise ValueError('Frozen inference does not reproduce stored ME scores')
@@ -108,14 +78,14 @@ def inference(spec, saved, dataset):
 
 def cached_prefit_rows(saved, metadata, canonical, selected):
     """Replay exact full-cache rows, rather than repeating a free fit for plots."""
-    from scripts.models.preprocessing import prefit_kind
+    from src.models.preprocessing import prefit_kind
 
     kind = prefit_kind(saved['basis'], True)
     records = metadata.get('prefit_cache') or saved.get('prefit_cache') or {}
     record = records.get(kind)
     if record is None:
         raise ValueError('Free-Gaussian examples require the saved full prefit cache')
-    from scripts.models.preprocessing import _prefit_controls
+    from src.models.preprocessing import _prefit_controls
 
     positions = selected.index.to_numpy(dtype=int)
     identity = IDS + [name for name in ('ls_end', 'n_ls') if name in canonical]
@@ -216,7 +186,7 @@ def plot_me(row, stem, axis, counts, basis, fitted_weights, predicted_weights, p
     if not n:
         fit_ax.text(.5, .5, 'No entries: prefit and diff unavailable', transform=fit_ax.transAxes, ha='center')
     status = 'Non-Flagged' if row.category.startswith('non_flagged_') else 'Flagged'
-    quality = quality_labels(pd.DataFrame([row])).iloc[0]
+    quality = str(row.get('quality_display') or row.category)
     fit_ax.text(.025, .97, f'{stem.rsplit("__", 1)[-1]}\nN = {n:,}; {quality}; {status}',
             transform=fit_ax.transAxes, va='top', bbox=dict(facecolor='white', alpha=.85, edgecolor='none'))
     last = int(row.get('ls_end', row.ls_number))
@@ -253,10 +223,10 @@ def plot_me(row, stem, axis, counts, basis, fitted_weights, predicted_weights, p
 
 
 def case_scores(scores, saved):
-    """Use each model's saved aggregation and threshold for every case category."""
+    """Use the model's saved deviance_max score and threshold."""
     mode = saved.get('score_mode')
-    if mode not in (CASE_SCORE, 'loss_norm_max', 'norm_deviance_max', 'norm_deviance_mean', 'norm_me_deviance_max'):
-        raise ValueError('Expected the saved MSE or deviance score decisions')
+    if mode != CASE_SCORE:
+        raise ValueError('Expected deviance_max score decisions')
     cut = float(saved['threshold'])
     values = scores.anomaly_score.to_numpy(float)
     observed = np.isfinite(values)
@@ -266,26 +236,34 @@ def case_scores(scores, saved):
     return scores.assign(case_threshold=cut, case_score_mode=mode)
 
 
-def case_inventory(scores):
-    """Select one highest-statistics Test observation for each of eight cases."""
+def _category_slug(label):
+    return label.lower().replace('(', '').replace(')', '').replace('-', '_').replace(' ', '_')
+
+
+def case_inventory(scores, campaign):
+    """Select one highest-statistics independent Test observation per campaign label and flag."""
     scores = scores.reset_index(drop=True)
     examples, positions, inventory = [], [], []
-    valid = scores.split.eq('test') & np.isfinite(scores.anomaly_score)
-    labels = quality_labels(scores)
+    test_mask = scores.index.isin(independent_test(scores).index)
+    valid = test_mask & np.isfinite(scores.anomaly_score)
+    test_view = scores.loc[test_mask]
+    categories = campaign_categories(campaign, test_view)
+    labels = campaign_labels(scores, campaign)
     mode = scores.case_score_mode.iloc[0] if len(scores) and 'case_score_mode' in scores else CASE_SCORE
     for flagged in (True, False):
-        for suffix, quality in CASE_QUALITIES.items():
-            category = ('flagged_' if flagged else 'non_flagged_') + suffix
+        for quality, _ in categories.values():
+            category = ('flagged_' if flagged else 'non_flagged_') + _category_slug(quality)
             candidates = scores.loc[valid & labels.eq(quality)
                                     & scores.flagged.eq(flagged).fillna(False)]
             record = dict(category=category, quality=quality, flagged=flagged,
                           score_mode=mode, available=not candidates.empty,
                           candidates=len(candidates),
-                          reason='' if len(candidates) else 'No scored Test observation in this category')
+                          reason='' if len(candidates) else 'No scored independent Test observation in this category')
             if not candidates.empty:
                 row = candidates.sort_values(['eta_entries', 'run_number', 'ls_number', 'dataset'],
                     ascending=[False, True, True, True], kind='stable').iloc[0].copy()
                 row['category'] = category
+                row['quality_display'] = quality
                 examples.append(row)
                 positions.append(int(row.name))
                 record.update(dataset=row.dataset, run_number=int(row.run_number),
@@ -295,27 +273,18 @@ def case_inventory(scores):
     return pd.DataFrame(examples, index=positions), pd.DataFrame(inventory)
 
 
-def select_examples(scores):
-    return case_inventory(scores)[0]
-
-
-def plot_examples(saved, scores, dataset, features, decoded, folder):
-    """Write category folders inside the experiment's study_case directory."""
-    scores = scores.reset_index(drop=True)
-    if not scores[IDS].equals(dataset['frame'][IDS].reset_index(drop=True)):
-        raise ValueError('Plot inputs and predictions are not row-aligned')
-    examples = select_examples(scores)
+def plot_examples(saved, examples, dataset, features, decoded, folder):
+    """Write nonempty category folders inside the experiment's study_case directory."""
     if examples.empty:
         return pd.DataFrame()
-    positions = examples.index.to_numpy(dtype=int)
+    examples = examples.reset_index(drop=True)
+    if not examples[IDS].equals(dataset['frame'][IDS].reset_index(drop=True)):
+        raise ValueError('Plot inputs and predictions are not row-aligned')
     mode = saved.get('score_mode', CASE_SCORE)
-    is_deviance = saved['settings']['loss'] == 'input_histogram_deviance'
-    normalization = saved['settings'].get('loss_normalization')
-    weighted_count = is_deviance and normalization in ('me', 'me_bin')
     maximum = saved['settings']['max_scale']
-    fitted_parameters = component_parameters(features[positions], saved['basis'], maximum)
-    predicted_parameters = component_parameters(decoded[positions], saved['basis'], maximum)
-    probabilities = decode_free(decoded[positions], saved['basis'], maximum)
+    fitted_parameters = component_parameters(features, saved['basis'], maximum)
+    predicted_parameters = component_parameters(decoded, saved['basis'], maximum)
+    probabilities = decode_free(decoded, saved['basis'], maximum)
     summary = []
     for i, (_, row) in enumerate(examples.iterrows()):
         output = Path(folder)/row.category
@@ -325,44 +294,25 @@ def plot_examples(saved, scores, dataset, features, decoded, folder):
             predict_basis = observation_basis(reference, predicted_parameters[me], i)
             weights = [fitted_parameters[me]['weights'][i], predicted_parameters[me]['weights'][i]]
             observed, fit, prediction, residual = plot_me(
-                row, stem, saved['axes'][me], dataset['histograms'][me][positions[i]],
+                row, stem, saved['axes'][me], dataset['histograms'][me][i],
                 fit_basis, weights[0], weights[1], output/(stem+'.png'),
-                predicted_basis=predict_basis,
-                residual_scale=None if is_deviance else np.sqrt(
-                    saved['threshold']*np.asarray(saved['loss_scales'][me], dtype=float)),
-                deviance_scale=(np.asarray(saved['loss_scales'][me], dtype=float)*saved['me_loss_scales'][me]
-                                if normalization == 'me_bin' else saved['me_loss_scales'][me]
-                                if normalization == 'me' else None))
+                predicted_basis=predict_basis)
             if not np.allclose(prediction, probabilities[me][i], rtol=2e-5, atol=2e-7):
                 raise ValueError('Plotted Gaussian sum differs from the decoder')
-            counts = dataset['histograms'][me][positions[i]]
+            counts = dataset['histograms'][me][i]
             n = int(counts.sum())
-            details = {}
-            if is_deviance:
-                statistics = count_statistics(counts, prediction)
-                raw_column = f'raw_term_{me}' if weighted_count else f'term_{me}'
-                if not np.isclose(statistics['deviance'], row[raw_column],
-                                  rtol=2e-4, atol=1e-5, equal_nan=True):
-                    raise ValueError('Plotted Input–Predict deviance differs from the stored ME score')
-                if not np.isclose(statistics['pearson'], row[f'pearson_{me}'],
-                                  rtol=2e-4, atol=1e-5, equal_nan=True):
-                    raise ValueError('Plotted Pearson statistic differs from its stored value')
-                value = np.sum(residual**2) if n else np.nan
-                if not np.isclose(value, row[f'term_{me}'], rtol=2e-4, atol=1e-5, equal_nan=True):
-                    raise ValueError('Plotted deviance residual does not reproduce the ME score')
-                details = dict(input_predict_deviance=float(statistics['deviance']), pearson=float(statistics['pearson']),
-                               p_deviance=float(statistics['p_deviance']), p_pearson=float(statistics['p_pearson']))
-                if weighted_count:
-                    details['weighted_deviance'] = value
-            else:
-                mse = np.mean((observed-prediction)**2) if n else np.nan
-                normalized = np.mean(residual**2) if n else np.nan
-                if not np.isclose(mse, row[f'raw_term_{me}'], rtol=2e-4, atol=1e-10, equal_nan=True):
-                    raise ValueError('Plotted raw MSE differs from the stored ME score')
-                if not np.isclose(normalized, row[f'term_{me}']/saved['threshold'],
-                                  rtol=2e-4, atol=1e-10, equal_nan=True):
-                    raise ValueError('Plotted normalized MSE differs from the stored ME score')
-                details = dict(input_predict_MSE=mse, normalized_MSE=normalized)
+            statistics = count_statistics(counts, prediction)
+            if not np.isclose(statistics['deviance'], row[f'term_{me}'],
+                              rtol=2e-4, atol=1e-5, equal_nan=True):
+                raise ValueError('Plotted Input–Predict deviance differs from the stored ME score')
+            if not np.isclose(statistics['pearson'], row[f'pearson_{me}'],
+                              rtol=2e-4, atol=1e-5, equal_nan=True):
+                raise ValueError('Plotted Pearson statistic differs from its stored value')
+            value = np.sum(residual**2) if n else np.nan
+            if not np.isclose(value, row[f'term_{me}'], rtol=2e-4, atol=1e-5, equal_nan=True):
+                raise ValueError('Plotted deviance residual does not reproduce the ME score')
+            details = dict(input_predict_deviance=float(statistics['deviance']), pearson=float(statistics['pearson']),
+                           p_deviance=float(statistics['p_deviance']), p_pearson=float(statistics['p_pearson']))
             summary.append(dict(category=row.category, run=int(row.run_number), ls=int(row.ls_number),
                                 ls_end=int(row.get('ls_end', row.ls_number)), n_ls=int(row.get('n_ls', 1)),
                                 me=stem, native_N=n, score_mode=mode,
@@ -388,7 +338,7 @@ def main():
     if spec.KIND != 'gmm':
         raise ValueError('Expected GMM predictions')
     try:
-        relative = args.input.resolve().relative_to((OUT/'predict').resolve())
+        relative = args.input.resolve().relative_to(PREDICT_OUT.resolve())
     except ValueError:
         relative = Path(spec.NAME)
     source = args.input/'scores.parquet'
@@ -396,23 +346,21 @@ def main():
     protected = [hashlib.sha256(path.read_bytes()).digest() for path in inputs]
     canonical = pd.read_parquet(source)
     scores = case_scores(canonical, saved)
-    selected, inventory = case_inventory(scores)
-    inventory.to_csv(source.parent/'cases.csv', index=False)
-    folder = OUT/'plots'/relative/'study_case'
-    for row in inventory.itertuples():
-        case_folder = folder/row.category
-        case_folder.mkdir(parents=True, exist_ok=True)
-        if not row.available:
-            for old in case_folder.glob('*.png'):
-                old.unlink()
+    selected, inventory = case_inventory(scores, metadata['campaign'])
+    summary_dir = SUMMARY_OUT/relative
+    summary_dir.mkdir(parents=True, exist_ok=True)
+    inventory.to_csv(summary_dir/'cases.csv', index=False)
+    folder = PLOTS_MODEL_OUT/relative/'study_case'
+    if folder.is_dir():
+        shutil.rmtree(folder)
     if selected.empty:
         print('No scored Test examples; availability recorded in cases.csv', flush=True)
         return
     dataset = load_histograms(saved, selected)
     dataset['_prefit_override'] = cached_prefit_rows(saved, metadata, canonical, selected)
     features, decoded, _ = inference(spec, saved, dataset)
-    summary = plot_examples(saved, dataset['frame'], dataset, features, decoded, folder)
-    summary.to_csv(source.parent/'component_examples.csv', index=False)
+    summary = plot_examples(saved, selected, dataset, features, decoded, folder)
+    summary.to_csv(summary_dir/'component_examples.csv', index=False)
     assert protected == [hashlib.sha256(path.read_bytes()).digest() for path in inputs]
     print('Saved Gaussian components; checkpoint and scores unchanged', flush=True)
 
