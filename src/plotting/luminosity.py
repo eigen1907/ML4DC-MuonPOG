@@ -172,11 +172,16 @@ def main():
         table = pd.DataFrame(raw['lumisections']).rename(columns={'lumisection_number': 'ls_number'})
         metadata.append(table[keys + [LUMI_FIELD, 'pileup']].assign(year=year))
     metadata = pd.concat(metadata, ignore_index=True)
+    lumi_raw = metadata[LUMI_FIELD].to_numpy(dtype=float)
+    pu_raw = metadata['pileup'].to_numpy(dtype=float)
+    valid_oms = np.isfinite(lumi_raw) & (lumi_raw >= 0) & np.isfinite(pu_raw) & (pu_raw >= 0)
+    if (~valid_oms).any():
+        metadata = metadata.loc[valid_oms].copy()
     frame = frame.merge(metadata.drop(columns='year'), on=keys, how='left',
                         validate='one_to_one', indicator=True)
     if not frame._merge.eq('both').all():
         raise ValueError(f'OMS metadata missing for {frame._merge.eq("left_only").sum():,} LS')
-    values = metadata[LUMI_FIELD].to_numpy(dtype=float)
+    values = frame[LUMI_FIELD].to_numpy(dtype=float)
     if not np.isfinite(values).all() or (values < 0).any():
         raise ValueError('Expected finite nonnegative per-LS luminosity values')
 
